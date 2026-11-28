@@ -46,7 +46,7 @@ public class BillingIntegrationTest extends BaseIntegrationTest {
                 .queryParam("date", LocalDate.now().plusDays(4).toString())
                 .when()
                 .get(TestConfig.BOOKINGS_PREFIX + "/slots");
-        List<Integer> slotIds = slotsRes.jsonPath().getList("findAll { it.status == 'AVAILABLE' }.slotId");
+        List<Integer> slotIds = slotsRes.jsonPath().getList("$..[?(@.status=='AVAILABLE')].slotId");
         Long slotId = slotIds.get(0).longValue();
 
         // 3. Booking
@@ -113,7 +113,7 @@ public class BillingIntegrationTest extends BaseIntegrationTest {
         Long vehicleId = vehRes.jsonPath().getLong("vehicleId");
 
         Response slotsRes = given().spec(RestAssuredConfig.baseRequest()).queryParam("date", LocalDate.now().plusDays(5).toString()).when().get(TestConfig.BOOKINGS_PREFIX + "/slots");
-        List<Integer> slotIds = slotsRes.jsonPath().getList("findAll { it.status == 'AVAILABLE' }.slotId");
+        List<Integer> slotIds = slotsRes.jsonPath().getList("$..[?(@.status=='AVAILABLE')].slotId");
         Long slotId = slotIds.get(0).longValue();
 
         Response bookRes = given().spec(RestAssuredConfig.authenticatedRequest(customerToken)).body(TestData.createBookingRequest(vehicleId, slotId, "General Maintenance", null)).when().post(TestConfig.BOOKINGS_PREFIX);
@@ -244,7 +244,16 @@ public class BillingIntegrationTest extends BaseIntegrationTest {
                 .when()
                 .get(TestConfig.BILLING_PREFIX + "/my-invoices");
 
-        String originalInvoiceNumber = invoicesRes.jsonPath().getString("find { it.serviceRecordId == " + recordId + " }.invoiceNumber");
+        // Retrieve existing invoice number using Java loop (no Groovy GPath)
+        List<Map<String, Object>> invListRaw = invoicesRes.jsonPath().getList("$");
+        String originalInvoiceNumber = null;
+        for (Map<String, Object> inv : invListRaw) {
+            if (inv.get("serviceRecordId") != null &&
+                Long.valueOf(String.valueOf(inv.get("serviceRecordId"))).equals(recordId)) {
+                originalInvoiceNumber = String.valueOf(inv.get("invoiceNumber"));
+                break;
+            }
+        }
         assertNotNull(originalInvoiceNumber);
 
         // Admin triggers invoice reconciliation again for the exact same service record
@@ -261,7 +270,15 @@ public class BillingIntegrationTest extends BaseIntegrationTest {
                 .when()
                 .get(TestConfig.BILLING_PREFIX + "/my-invoices");
 
-        List<String> matchingNumbers = invoicesAfterRes.jsonPath().getList("findAll { it.serviceRecordId == " + recordId + " }.invoiceNumber");
+        // Count matching invoices via Java loop
+        List<Map<String, Object>> allInvoicesAfter = invoicesAfterRes.jsonPath().getList("$");
+        List<String> matchingNumbers = new java.util.ArrayList<>();
+        for (Map<String, Object> inv : allInvoicesAfter) {
+            if (inv.get("serviceRecordId") != null &&
+                Long.valueOf(String.valueOf(inv.get("serviceRecordId"))).equals(recordId)) {
+                matchingNumbers.add(String.valueOf(inv.get("invoiceNumber")));
+            }
+        }
         assertEquals(1, matchingNumbers.size(), "Only one invoice must exist per service record");
         assertEquals(originalInvoiceNumber, matchingNumbers.get(0));
     }
@@ -280,7 +297,17 @@ public class BillingIntegrationTest extends BaseIntegrationTest {
                 .when()
                 .get(TestConfig.BILLING_PREFIX + "/my-invoices");
 
-        Long invoiceIdA = Long.valueOf(String.valueOf(invoicesA.jsonPath().get("find { it.serviceRecordId == " + recordIdA + " }.invoiceId")));
+        // Find invoiceId via Java loop (no Groovy GPath)
+        List<Map<String, Object>> invoiceListA = invoicesA.jsonPath().getList("$");
+        Long invoiceIdA = null;
+        for (Map<String, Object> inv : invoiceListA) {
+            if (inv.get("serviceRecordId") != null &&
+                Long.valueOf(String.valueOf(inv.get("serviceRecordId"))).equals(recordIdA)) {
+                invoiceIdA = Long.valueOf(String.valueOf(inv.get("invoiceId")));
+                break;
+            }
+        }
+        assertNotNull(invoiceIdA, "Invoice for record " + recordIdA + " must exist");
 
         // Customer B tries to view Customer A's invoice
         String emailB = TestData.uniqueCustomerEmail();

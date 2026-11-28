@@ -88,7 +88,7 @@ public class WorkflowIntegrationTest extends BaseIntegrationTest {
 
         slotsResponse.then().statusCode(200).body("$", not(empty()));
 
-        List<Integer> availableSlotIds = slotsResponse.jsonPath().getList("findAll { it.status == 'AVAILABLE' }.slotId");
+        List<Integer> availableSlotIds = slotsResponse.jsonPath().getList("$..[?(@.status=='AVAILABLE')].slotId");
         assertFalse(availableSlotIds.isEmpty(), "At least one slot must be available for future booking date");
         Long chosenSlotId = availableSlotIds.get(0).longValue();
 

@@ -30,7 +30,7 @@ public class BookingIntegrationTest extends BaseIntegrationTest {
                 .when()
                 .get(TestConfig.BOOKINGS_PREFIX + "/slots");
 
-        List<Integer> slotIds = slotsRes.jsonPath().getList("findAll { it.status == 'AVAILABLE' }.slotId");
+        List<Integer> slotIds = slotsRes.jsonPath().getList("$..[?(@.status=='AVAILABLE')].slotId");
         if (slotIds == null || slotIds.isEmpty()) {
             throw new IllegalStateException("No available slots found for date: " + date);
         }

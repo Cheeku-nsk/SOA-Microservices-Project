@@ -40,7 +40,7 @@ public class ServiceRecordIntegrationTest extends BaseIntegrationTest {
                 .when()
                 .get(TestConfig.BOOKINGS_PREFIX + "/slots");
 
-        List<Integer> slotIds = slotsRes.jsonPath().getList("findAll { it.status == 'AVAILABLE' }.slotId");
+        List<Integer> slotIds = slotsRes.jsonPath().getList("$..[?(@.status=='AVAILABLE')].slotId");
         Long slotId = slotIds.get(0).longValue();
 
         // Create booking
