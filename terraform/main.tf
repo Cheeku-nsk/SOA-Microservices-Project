@@ -62,7 +62,7 @@ resource "aws_route_table_association" "precisionauto_public_rta" {
 
 resource "aws_security_group" "precisionauto_sg" {
   name        = "precisionauto-ec2-sg"
-  description = "Allow public HTTP (80), API Gateway (8080), and restricted SSH (22); keep PostgreSQL and internal services private"
+  description = "Allow public HTTP (80) and API Gateway (8080); optionally allow restricted SSH; keep PostgreSQL and internal services private"
   vpc_id      = aws_vpc.precisionauto_vpc.id
 
   ingress {
@@ -81,12 +81,15 @@ resource "aws_security_group" "precisionauto_sg" {
     cidr_blocks = ["0.0.0.0/0"]
   }
 
-  ingress {
-    description = "SSH Admin Access"
-    from_port   = 22
-    to_port     = 22
-    protocol    = "tcp"
-    cidr_blocks = [var.admin_cidr]
+  dynamic "ingress" {
+    for_each = var.key_name == "" ? [] : [var.admin_cidr]
+    content {
+      description = "SSH Admin Access"
+      from_port   = 22
+      to_port     = 22
+      protocol    = "tcp"
+      cidr_blocks = [ingress.value]
+    }
   }
 
   egress {
@@ -116,9 +119,21 @@ resource "aws_instance" "precisionauto_ec2" {
     delete_on_termination = true
   }
 
+  iam_instance_profile = aws_iam_instance_profile.precisionauto_ec2.name
+
+  metadata_options {
+    http_endpoint               = "enabled"
+    http_tokens                 = "required"
+    http_put_response_hop_limit = 1
+  }
+
   user_data = templatefile("${path.module}/user-data.sh.tpl", {
-    dockerhub_username = var.dockerhub_username
-    image_tag          = var.image_tag
+    dockerhub_username       = var.dockerhub_username
+    image_tag                = var.image_tag
+    aws_region               = var.aws_region
+    ssm_parameter_path       = var.ssm_parameter_path
+    docker_compose_base64    = base64encode(file("${path.module}/../docker-compose.yml"))
+    postgres_init_sql_base64 = base64encode(file("${path.module}/../docker/postgres-init/init-dbs.sql"))
   })
 
   tags = {

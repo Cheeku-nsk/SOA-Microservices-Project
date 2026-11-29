@@ -31,7 +31,23 @@ variable "key_name" {
 variable "admin_cidr" {
   description = "CIDR block allowed for SSH (port 22) access — restrict to your public IP/32"
   type        = string
-  default     = "0.0.0.0/0"
+  default     = "127.0.0.1/32"
+
+  validation {
+    condition     = can(cidrhost(var.admin_cidr, 0)) && endswith(var.admin_cidr, "/32") && !strcontains(var.admin_cidr, ":")
+    error_message = "admin_cidr must be a single IPv4 address with a /32 mask."
+  }
+}
+
+variable "ssm_parameter_path" {
+  description = "Prefix for SecureString parameters read by the EC2 instance"
+  type        = string
+  default     = "/precisionauto/review3"
+
+  validation {
+    condition     = can(regex("^/[A-Za-z0-9_.-]+(/[A-Za-z0-9_.-]+)*$", var.ssm_parameter_path))
+    error_message = "ssm_parameter_path must contain only alphanumeric, underscore, dot, or hyphen path segments."
+  }
 }
 
 variable "dockerhub_username" {

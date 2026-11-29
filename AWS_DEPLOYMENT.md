@@ -12,21 +12,19 @@ Never deploy using root credentials.
 3. Clear cached root credentials from `~/.aws/credentials`.
 
 ## Phase 4B–4E — Docker Hub & Terraform EC2 Deployment
-1. Push tagged images (`v3.0.0`) to Docker Hub.
-2. Provision VPC, Subnet, IGW, Security Group, and `t3.medium` EC2 via Terraform (`terraform/`):
+1. Push all seven existing `v3.0.0` images to private Docker Hub repositories under `karthik30633`.
+2. Create AWS Systems Manager Parameter Store `SecureString` parameters under `/precisionauto/review3/`: `POSTGRES_PASSWORD`, `JWT_SECRET`, `INTERNAL_SERVICE_SECRET`, `ADMIN_PASSWORD`, and a read-only `DOCKERHUB_TOKEN`. Use 64-character hexadecimal values for the four application secrets and a read-only Docker Hub PAT for the token. Use the default `aws/ssm` KMS key. Never put secret values in Terraform variables, user-data, Git, or chat.
+3. Provision the VPC, subnet, IGW, Security Group, least-privilege EC2 role, and `t3.medium` EC2 via Terraform (`terraform/`):
    ```powershell
    cd terraform
    terraform init
    terraform plan
+   # Review the plan and cost, then obtain explicit approval before applying.
    terraform apply
    ```
-3. SSH to the EC2 instance, copy `docker-compose.yml`, `docker/postgres-init/init-dbs.sql`, and production `.env`, then run:
-   ```bash
-   docker compose pull
-   docker compose up -d
-   docker compose ps
-   ```
-4. **Cleanup after demonstration:**
+   On first boot, the instance reads the SecureString parameters, writes the checked-out Compose manifest and database initialization SQL, pulls the existing private images, and starts the stack without rebuilding.
+4. Verify all eight containers and the frontend/API Gateway URLs before demonstrating. The current Terraform outputs use HTTP; do not send real credentials until HTTPS is configured.
+5. **Cleanup after demonstration:**
    ```powershell
    cd terraform && terraform destroy
    ```
