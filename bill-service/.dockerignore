@@ -1,0 +1,8 @@
+target/
+.git/
+.gitignore
+*.md
+.metadata/
+.settings/
+.project
+.classpath
