@@ -13,6 +13,10 @@ data "aws_ami" "ubuntu_2404" {
   }
 }
 
+data "aws_iam_instance_profile" "precisionauto_ec2" {
+  name = "precisionauto-review3-ec2"
+}
+
 resource "aws_vpc" "precisionauto_vpc" {
   cidr_block           = "10.10.0.0/16"
   enable_dns_support   = true
@@ -119,7 +123,7 @@ resource "aws_instance" "precisionauto_ec2" {
     delete_on_termination = true
   }
 
-  iam_instance_profile = aws_iam_instance_profile.precisionauto_ec2.name
+  iam_instance_profile = data.aws_iam_instance_profile.precisionauto_ec2.name
 
   metadata_options {
     http_endpoint               = "enabled"

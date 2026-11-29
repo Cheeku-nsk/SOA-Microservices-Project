@@ -1,6 +1,6 @@
 # PrecisionAuto Terraform Infrastructure (`ap-south-1`)
 
-Provisions an isolated VPC, public subnet, Internet Gateway, route table, Security Group, an Ubuntu 24.04 `t3.medium` EC2 instance (20 GB encrypted `gp3` EBS), and a least-privilege instance role. On first boot it installs Docker, reads runtime secrets from SSM Parameter Store, pulls the published private Docker Hub images, and starts the Compose stack without building images.
+Provisions an isolated VPC, public subnet, Internet Gateway, route table, Security Group, and an Ubuntu 24.04 `t3.medium` EC2 instance (20 GB encrypted `gp3` EBS). It uses the pre-created least-privilege instance profile `precisionauto-review3-ec2`. On first boot it installs Docker, reads runtime secrets from SSM Parameter Store, pulls the published private Docker Hub images, and starts the Compose stack without building images.
 
 ## Security Boundaries
 - **Publicly exposed:** Port `80` (Frontend), Port `8080` (API Gateway). Port `22` is opened to `var.admin_cidr` only when an EC2 key pair name is configured; without a key pair, SSH is closed.
@@ -9,10 +9,17 @@ Provisions an isolated VPC, public subnet, Internet Gateway, route table, Securi
 - **Private image pulls:** Publish all seven `v3.0.0` images to the private repositories under `karthik30633`. Use a read-only Docker Hub access token for `DOCKERHUB_TOKEN`.
 - The Compose manifest and PostgreSQL initialization SQL are embedded from the checked-out project files into EC2 user-data; no mutable Git branch or runtime source download is used.
 
+## IAM prerequisites
+An IAM administrator must create role and instance profile `precisionauto-review3-ec2` before `terraform plan`:
+- Trust policy: allow `ec2.amazonaws.com` to call `sts:AssumeRole`.
+- Role policy: allow only `ssm:GetParameter` on the five SecureString parameter ARNs listed above. Use the AWS-managed `aws/ssm` key.
+- The `precisionauto` deployer needs `iam:GetInstanceProfile` on that instance profile and `iam:PassRole` on the role, conditioned on `iam:PassedToService = ec2.amazonaws.com`. It does not need role-creation permissions.
+
 ## Commands (Non-root SSO profile `precisionauto`)
 ```powershell
 cp terraform.tfvars.example terraform.tfvars
 # Set admin_cidr to your own current public IPv4 /32 if you configure an EC2 key pair.
+# Ensure the IAM administrator has created the instance profile before planning.
 terraform fmt
 terraform init
 terraform validate
