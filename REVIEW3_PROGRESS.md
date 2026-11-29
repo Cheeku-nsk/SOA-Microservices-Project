@@ -14,7 +14,7 @@
 
 ## Current Blockers / Next Steps
 - [ ] **Docker verification:** Docker Desktop processes run, but CLI requests to the `desktop-linux` engine still hang. Images, Compose health, network integration tests, image scan, tagging and push remain unverified. Docker Hub username `karthik30633` and approval to push private repositories are received.
-- [ ] **AWS authentication:** `precisionauto` profile is configured for the existing Identity Center session, but current default credentials resolve to the root user. Complete SSO browser login/MFA, then verify non-root access before removing cached root CLI authentication.
+- [x] **AWS authentication:** `precisionauto` SSO login/MFA verified as `precisionauto-deployer` through the existing `PrecisionAutoDeployment` permission set. Cached root login credentials for the default profile were cleared; the `precisionauto` profile still works.
 - [ ] **AWS cost review:** Billing, credits and current resource charges have not yet been verified; no billable resources have been created.
 - [ ] **Terraform:** Review deployment bootstrap and image references, run `fmt -check`, `init`, `validate`, and `plan` with `precisionauto`, then obtain explicit apply approval. No apply has been run.
 - [ ] **Security notice:** The already-public GitHub history contains literal password/JWT-like values in an older `.env.example`. The current template is sanitized; preserve history/no-force-push means older values remain in history. Rotate them if they were ever used.
