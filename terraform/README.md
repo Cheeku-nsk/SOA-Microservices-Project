@@ -13,7 +13,7 @@ Provisions an isolated VPC, public subnet, Internet Gateway, route table, Securi
 An IAM administrator must create role and instance profile `precisionauto-review3-ec2` before `terraform plan`:
 - Trust policy: allow `ec2.amazonaws.com` to call `sts:AssumeRole`.
 - Role policy: allow only `ssm:GetParameter` on the five SecureString parameter ARNs listed above. Use the AWS-managed `aws/ssm` key.
-- The `precisionauto` deployer needs `iam:GetInstanceProfile` on that instance profile and `iam:PassRole` on the role, conditioned on `iam:PassedToService = ec2.amazonaws.com`. It does not need role-creation permissions.
+- Terraform references the profile by name, so the `precisionauto` deployer needs only `iam:PassRole` on the role, conditioned on `iam:PassedToService = ec2.amazonaws.com`. It does not need IAM read or role-creation permissions.
 
 ## Commands (Non-root SSO profile `precisionauto`)
 ```powershell
