@@ -36,6 +36,18 @@ public class VehicleService {
                 .toList();
     }
 
+    public VehicleResponse getVehicleById(Long vehicleId, String userEmail, String userRole) {
+        Vehicle vehicle = vehicleRepository.findById(vehicleId)
+                .orElseThrow(() -> new IllegalArgumentException("Vehicle not found with ID: " + vehicleId));
+        boolean isAdmin = "ADMIN".equalsIgnoreCase(userRole);
+        boolean isOwner = vehicle.getCustomer() != null && userEmail != null
+                && userEmail.equalsIgnoreCase(vehicle.getCustomer().getEmail());
+        if (!isAdmin && !isOwner) {
+            throw new SecurityException("Forbidden: You do not have permission to view this vehicle");
+        }
+        return VehicleResponse.fromEntity(vehicle);
+    }
+
     @Transactional
     public VehicleResponse addVehicle(VehicleRequest request, String userEmail, String userName) {
         if (userEmail == null || userEmail.isBlank()) {
@@ -63,6 +75,7 @@ public class VehicleService {
         vehicle.setYear(request.getYear());
         vehicle.setVehicleType(request.getVehicleType() != null ? request.getVehicleType().trim() : "Sedan");
         vehicle.setFuelType(request.getFuelType() != null ? request.getFuelType().trim() : "Petrol");
+        vehicle.setCurrentMileage(request.getCurrentMileage() != null ? request.getCurrentMileage() : 0);
 
         Vehicle saved = vehicleRepository.save(vehicle);
         return VehicleResponse.fromEntity(saved);
@@ -96,6 +109,9 @@ public class VehicleService {
         }
         if (request.getFuelType() != null) {
             vehicle.setFuelType(request.getFuelType().trim());
+        }
+        if (request.getCurrentMileage() != null) {
+            vehicle.setCurrentMileage(request.getCurrentMileage());
         }
 
         Vehicle saved = vehicleRepository.save(vehicle);

@@ -7,7 +7,6 @@ import {
   FaTools,
   FaSpinner,
   FaExclamationTriangle,
-  FaCar,
   FaCheckCircle,
   FaSearch,
   FaFileInvoiceDollar,
@@ -16,7 +15,6 @@ import {
   FaPrint,
   FaShieldAlt,
   FaUserCheck,
-  FaInfoCircle,
 } from 'react-icons/fa';
 import { api, API_BASE_URL } from '../../utils/api';
 import { downloadClientSideInvoicePdf } from '../../utils/pdfGenerator';
@@ -39,11 +37,13 @@ const AdminDashboard = ({ activeTab = 'approvals' }) => {
   const [selectedInvoice, setSelectedInvoice] = useState(null);
   const [downloadingId, setDownloadingId] = useState(null);
 
-  useEffect(() => {
+  const [prevActiveTab, setPrevActiveTab] = useState(activeTab);
+  if (prevActiveTab !== activeTab) {
+    setPrevActiveTab(activeTab);
     if (activeTab) {
       setTab(activeTab);
     }
-  }, [activeTab]);
+  }
 
   const loadData = async () => {
     setLoading(true);
@@ -71,7 +71,33 @@ const AdminDashboard = ({ activeTab = 'approvals' }) => {
   };
 
   useEffect(() => {
-    loadData();
+    let ignore = false;
+    (async () => {
+      try {
+        const [pendingData, techsData, bookingsData, baysData, invoicesData, summaryData] = await Promise.all([
+          api.get('/auth/technicians/pending').catch(() => []),
+          api.get('/auth/technicians').catch(() => []),
+          api.get('/bookings').catch(() => []),
+          api.get('/bookings/bays').catch(() => []),
+          api.get('/billing/admin/invoices').catch(() => []),
+          api.get('/billing/admin/summary').catch(() => null),
+        ]);
+        if (ignore) return;
+        setPendingTechs(Array.isArray(pendingData) ? pendingData : []);
+        setAllTechs(Array.isArray(techsData) ? techsData : []);
+        setBookings(Array.isArray(bookingsData) ? bookingsData : []);
+        setBays(Array.isArray(baysData) ? baysData : []);
+        setInvoices(Array.isArray(invoicesData) ? invoicesData : []);
+        setBillingSummary(summaryData);
+      } catch (err) {
+        if (!ignore) setError(err.message || 'Failed to fetch admin telemetry');
+      } finally {
+        if (!ignore) setLoading(false);
+      }
+    })();
+    return () => {
+      ignore = true;
+    };
   }, []);
 
   const handleApprove = async (id) => {

@@ -2,6 +2,7 @@ package com.klu.microservices.book.service;
 
 import com.klu.microservices.book.dto.BookingRequest;
 import com.klu.microservices.book.dto.BookingResponse;
+import com.klu.microservices.book.dto.UpdateBookingRequest;
 import com.klu.microservices.book.entity.Booking;
 import com.klu.microservices.book.entity.Slot;
 import com.klu.microservices.book.entity.Vehicle;
@@ -42,10 +43,23 @@ public class BookingService {
     @Autowired
     private SlotRepository slotRepository;
 
-    @Value("${record.service.url:http://localhost:2006/records}")
+    @Autowired(required = false)
+    private RestTemplate loadBalancedRestTemplate;
+
+    @Value("${record.service.url:http://record-service/records}")
     private String recordServiceUrl;
 
-    private final RestTemplate restTemplate = new RestTemplate();
+    @Value("${app.internal.secret:}")
+    private String internalSecret;
+
+    private final RestTemplate fallbackRestTemplate = new RestTemplate();
+
+    private RestTemplate getRestTemplate(String url) {
+        if (url != null && (url.startsWith("http://localhost") || url.startsWith("http://127.0.0.1"))) {
+            return fallbackRestTemplate;
+        }
+        return loadBalancedRestTemplate != null ? loadBalancedRestTemplate : fallbackRestTemplate;
+    }
 
     private static final List<String> SUPPORTED_SERVICES = List.of(
             "General Maintenance",
@@ -62,7 +76,6 @@ public class BookingService {
             throw new SecurityException("Unauthorized: User email required");
         }
 
-        // 1. Validate Vehicle
         Vehicle vehicle = vehicleRepository.findById(request.getVehicleId())
                 .orElseThrow(() -> new IllegalArgumentException("Vehicle not found with ID: " + request.getVehicleId()));
 
@@ -70,39 +83,12 @@ public class BookingService {
             throw new SecurityException("Forbidden: You do not own this vehicle");
         }
 
-        // 2. Validate Slot
-        Slot slot = slotRepository.findById(request.getSlotId())
-                .orElseThrow(() -> new IllegalArgumentException("Slot not found with ID: " + request.getSlotId()));
-
-        if (slot.getStatus() != SlotStatus.AVAILABLE) {
-            throw new IllegalStateException("Selected slot is no longer available. Please choose another time or bay.");
-        }
-
-        LocalDate today = LocalDate.now();
-        LocalTime now = LocalTime.now();
-        if (slot.getSlotDate().isBefore(today)) {
-            throw new IllegalArgumentException("Cannot book appointments for past dates.");
-        }
-        if (slot.getSlotDate().isEqual(today) && slot.getStartTime().isBefore(now)) {
-            throw new IllegalArgumentException("Cannot book appointments for past time slots.");
-        }
-
-        if (slot.getServiceBay() != null && slot.getServiceBay().getStatus() != BayStatus.AVAILABLE) {
-            throw new IllegalStateException("Service bay is temporarily unavailable due to maintenance.");
-        }
-
-        if (bookingRepository.existsBySlot_SlotId(slot.getSlotId())) {
-            throw new IllegalStateException("Slot is already associated with an existing booking.");
-        }
-
-        // 3. Validate Service Type
+        Slot slot = validateAvailableSlot(request.getSlotId());
         String validatedServiceType = matchSupportedService(request.getServiceType());
 
-        // 4. Mark Slot as BOOKED
         slot.setStatus(SlotStatus.BOOKED);
         slotRepository.save(slot);
 
-        // 5. Create & Save Booking
         Booking booking = new Booking();
         booking.setCustomer(vehicle.getCustomer());
         booking.setVehicle(vehicle);
@@ -112,8 +98,6 @@ public class BookingService {
         booking.setNotes(request.getNotes() != null ? request.getNotes().trim() : "");
 
         Booking savedBooking = bookingRepository.save(booking);
-
-        // 6. Asynchronously or cleanly initiate Service Record in record-service
         notifyRecordService(savedBooking, vehicle, userEmail);
 
         return BookingResponse.fromEntity(savedBooking);
@@ -151,6 +135,44 @@ public class BookingService {
     }
 
     @Transactional
+    public synchronized BookingResponse updateBooking(Long id, UpdateBookingRequest request, String userEmail, String userRole) {
+        Booking booking = bookingRepository.findById(id)
+                .orElseThrow(() -> new IllegalArgumentException("Booking not found with ID: " + id));
+
+        boolean isAdmin = "ADMIN".equalsIgnoreCase(userRole);
+        boolean isOwner = booking.getCustomer() != null && userEmail != null && userEmail.equalsIgnoreCase(booking.getCustomer().getEmail());
+        if (!isAdmin && !isOwner) {
+            throw new SecurityException("Forbidden: You are not authorized to update this booking");
+        }
+
+        if (booking.getStatus() == BookingStatus.COMPLETED || booking.getStatus() == BookingStatus.CANCELLED) {
+            throw new IllegalStateException("Cannot update a booking that is already " + booking.getStatus());
+        }
+
+        if (request.getSlotId() != null && (booking.getSlot() == null || !request.getSlotId().equals(booking.getSlot().getSlotId()))) {
+            Slot newSlot = validateAvailableSlot(request.getSlotId());
+            if (booking.getSlot() != null) {
+                booking.getSlot().setStatus(SlotStatus.AVAILABLE);
+                slotRepository.save(booking.getSlot());
+            }
+            newSlot.setStatus(SlotStatus.BOOKED);
+            slotRepository.save(newSlot);
+            booking.setSlot(newSlot);
+        }
+
+        if (request.getServiceType() != null && !request.getServiceType().isBlank()) {
+            booking.setServiceType(matchSupportedService(request.getServiceType()));
+        }
+
+        if (request.getNotes() != null) {
+            booking.setNotes(request.getNotes().trim());
+        }
+
+        Booking saved = bookingRepository.save(booking);
+        return BookingResponse.fromEntity(saved);
+    }
+
+    @Transactional
     public BookingResponse cancelBooking(Long id, String userEmail, String userRole) {
         Booking booking = bookingRepository.findById(id)
                 .orElseThrow(() -> new IllegalArgumentException("Booking not found with ID: " + id));
@@ -177,6 +199,29 @@ public class BookingService {
     }
 
     @Transactional
+    public void deleteBooking(Long id, String userEmail, String userRole) {
+        Booking booking = bookingRepository.findById(id)
+                .orElseThrow(() -> new IllegalArgumentException("Booking not found with ID: " + id));
+
+        boolean isAdmin = "ADMIN".equalsIgnoreCase(userRole);
+        boolean isOwner = booking.getCustomer() != null && userEmail != null && userEmail.equalsIgnoreCase(booking.getCustomer().getEmail());
+        if (!isAdmin && !isOwner) {
+            throw new SecurityException("Forbidden: You are not authorized to delete this booking");
+        }
+
+        if (booking.getStatus() == BookingStatus.COMPLETED || booking.getStatus() == BookingStatus.IN_PROGRESS) {
+            throw new IllegalStateException("Cannot delete an active or completed booking");
+        }
+
+        if (booking.getSlot() != null) {
+            booking.getSlot().setStatus(SlotStatus.AVAILABLE);
+            slotRepository.save(booking.getSlot());
+        }
+
+        bookingRepository.delete(booking);
+    }
+
+    @Transactional
     public BookingResponse updateBookingStatus(Long id, String statusStr) {
         Booking booking = bookingRepository.findById(id)
                 .orElseThrow(() -> new IllegalArgumentException("Booking not found with ID: " + id));
@@ -195,6 +240,34 @@ public class BookingService {
         return BookingResponse.fromEntity(saved);
     }
 
+    private Slot validateAvailableSlot(Long slotId) {
+        Slot slot = slotRepository.findById(slotId)
+                .orElseThrow(() -> new IllegalArgumentException("Slot not found with ID: " + slotId));
+
+        if (slot.getStatus() != SlotStatus.AVAILABLE) {
+            throw new IllegalStateException("Selected slot is no longer available. Please choose another time or bay.");
+        }
+
+        LocalDate today = LocalDate.now();
+        LocalTime now = LocalTime.now();
+        if (slot.getSlotDate().isBefore(today)) {
+            throw new IllegalArgumentException("Cannot book appointments for past dates.");
+        }
+        if (slot.getSlotDate().isEqual(today) && slot.getStartTime().isBefore(now)) {
+            throw new IllegalArgumentException("Cannot book appointments for past time slots.");
+        }
+
+        if (slot.getServiceBay() != null && slot.getServiceBay().getStatus() != BayStatus.AVAILABLE) {
+            throw new IllegalStateException("Service bay is temporarily unavailable due to maintenance.");
+        }
+
+        if (bookingRepository.existsBySlot_SlotIdAndStatusIn(slot.getSlotId(), List.of(BookingStatus.PENDING, BookingStatus.CONFIRMED, BookingStatus.IN_PROGRESS))) {
+            throw new IllegalStateException("Slot is already associated with an existing booking.");
+        }
+
+        return slot;
+    }
+
     private String matchSupportedService(String input) {
         if (input == null || input.isBlank()) {
             return SUPPORTED_SERVICES.get(0);
@@ -204,7 +277,6 @@ public class BookingService {
                 return service;
             }
         }
-        // If not exact match, check fuzzy contains or return input
         for (String service : SUPPORTED_SERVICES) {
             if (service.toLowerCase().contains(input.toLowerCase()) || input.toLowerCase().contains(service.toLowerCase())) {
                 return service;
@@ -225,9 +297,13 @@ public class BookingService {
 
             HttpHeaders headers = new HttpHeaders();
             headers.setContentType(MediaType.APPLICATION_JSON);
+            headers.set("X-Internal-Service", "BOOK-SERVICE");
+            if (internalSecret != null && !internalSecret.isBlank()) {
+                headers.set("X-Internal-Secret", internalSecret);
+            }
             HttpEntity<Map<String, Object>> entity = new HttpEntity<>(payload, headers);
 
-            restTemplate.postForEntity(recordServiceUrl, entity, String.class);
+            getRestTemplate(recordServiceUrl).postForEntity(recordServiceUrl, entity, String.class);
             logger.info("Service record created downstream for booking ID: {}", booking.getBookingId());
         } catch (Exception e) {
             logger.warn("Downstream record-service creation skipped or failed: {}", e.getMessage());

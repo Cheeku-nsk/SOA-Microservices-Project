@@ -35,7 +35,20 @@ const VehicleManagement = () => {
   };
 
   useEffect(() => {
-    fetchVehicles();
+    let ignore = false;
+    (async () => {
+      try {
+        const data = await api.get('/vehicles');
+        if (!ignore) setVehicles(Array.isArray(data) ? data : []);
+      } catch (err) {
+        if (!ignore) setError(err.message || 'Failed to load vehicles');
+      } finally {
+        if (!ignore) setLoading(false);
+      }
+    })();
+    return () => {
+      ignore = true;
+    };
   }, []);
 
   const openAddModal = () => {

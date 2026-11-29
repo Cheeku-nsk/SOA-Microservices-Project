@@ -14,5 +14,6 @@ public interface BookingRepository extends JpaRepository<Booking, Long> {
     List<Booking> findByVehicle_VehicleId(Long vehicleId);
     boolean existsByVehicle_VehicleIdAndStatusIn(Long vehicleId, List<BookingStatus> statuses);
     boolean existsBySlot_SlotId(Long slotId);
+    boolean existsBySlot_SlotIdAndStatusIn(Long slotId, List<BookingStatus> statuses);
     List<Booking> findAllByOrderByCreatedAtDesc();
 }

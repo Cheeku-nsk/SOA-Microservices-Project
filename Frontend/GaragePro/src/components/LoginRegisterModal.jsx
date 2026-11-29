@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState } from 'react';
 import * as Dialog from '@radix-ui/react-dialog';
 import { FaTimes, FaSpinner, FaUserCheck, FaTools, FaShieldAlt } from 'react-icons/fa';
 import { useAuth } from '../context/AuthContext';
@@ -20,9 +20,13 @@ const LoginRegisterModal = ({ open, onOpenChange, onSuccess }) => {
   };
 
   // Reset all input fields whenever modal opens or closes
-  useEffect(() => {
-    resetForm();
-  }, [open]);
+  const [prevOpen, setPrevOpen] = useState(open);
+  if (prevOpen !== open) {
+    setPrevOpen(open);
+    setFormData({ name: '', email: '', password: '', confirmPassword: '' });
+    setError('');
+    setInfoMessage('');
+  }
 
   const handleChange = (e) => {
     setFormData({ ...formData, [e.target.name]: e.target.value });

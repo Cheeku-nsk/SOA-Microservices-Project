@@ -35,6 +35,26 @@ public class VehicleController {
         }
     }
 
+    @GetMapping("/{id}")
+    public ResponseEntity<?> getVehicleById(
+            @PathVariable Long id,
+            @RequestHeader(value = "X-User-Email", required = false) String userEmail,
+            @RequestHeader(value = "X-User-Role", required = false) String userRole) {
+        if ((userEmail == null || userEmail.isBlank()) && !"ADMIN".equalsIgnoreCase(userRole)) {
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
+                    .body(Map.of("error", "Unauthorized", "message", "Missing authenticated user credentials"));
+        }
+        try {
+            return ResponseEntity.ok(vehicleService.getVehicleById(id, userEmail, userRole));
+        } catch (SecurityException e) {
+            return ResponseEntity.status(HttpStatus.FORBIDDEN)
+                    .body(Map.of("error", "Forbidden", "message", e.getMessage()));
+        } catch (IllegalArgumentException e) {
+            return ResponseEntity.status(HttpStatus.NOT_FOUND)
+                    .body(Map.of("error", "Not Found", "message", e.getMessage()));
+        }
+    }
+
     @PostMapping
     public ResponseEntity<?> addVehicle(
             @Valid @RequestBody VehicleRequest request,

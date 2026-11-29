@@ -39,7 +39,7 @@ const LoginForm = () => {
       let data = null;
       try {
         data = await response.json();
-      } catch (parseErr) {
+      } catch {
         // response might not be JSON
       }
 

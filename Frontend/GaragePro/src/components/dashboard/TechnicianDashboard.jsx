@@ -5,7 +5,6 @@ import {
   FaPlay,
   FaSpinner,
   FaExclamationTriangle,
-  FaCar,
   FaClock,
   FaFileAlt,
   FaClipboardCheck,
@@ -15,6 +14,13 @@ import { useAuth } from '../../context/AuthContext';
 
 const TechnicianDashboard = ({ activeTab = 'active' }) => {
   const [tab, setTab] = useState(activeTab);
+  const [prevActiveTab, setPrevActiveTab] = useState(activeTab);
+  if (prevActiveTab !== activeTab) {
+    setPrevActiveTab(activeTab);
+    if (activeTab) {
+      setTab(activeTab);
+    }
+  }
   const [records, setRecords] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -39,7 +45,20 @@ const TechnicianDashboard = ({ activeTab = 'active' }) => {
   };
 
   useEffect(() => {
-    loadRecords();
+    let ignore = false;
+    (async () => {
+      try {
+        const data = await api.get('/records/technician');
+        if (!ignore) setRecords(Array.isArray(data) ? data : []);
+      } catch (err) {
+        if (!ignore) setError(err.message || 'Failed to fetch technician workload');
+      } finally {
+        if (!ignore) setLoading(false);
+      }
+    })();
+    return () => {
+      ignore = true;
+    };
   }, []);
 
   const handleStartWork = async (recordId) => {

@@ -2,6 +2,7 @@ package com.klu.microservices.record.service;
 
 import com.klu.microservices.record.dto.CreateRecordRequest;
 import com.klu.microservices.record.dto.RecordResponse;
+import com.klu.microservices.record.dto.UpdateRecordRequest;
 import com.klu.microservices.record.dto.UpdateRecordStatusRequest;
 import com.klu.microservices.record.entity.ServiceRecord;
 import com.klu.microservices.record.entity.enums.ServiceRecordStatus;
@@ -12,6 +13,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpEntity;
 import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpMethod;
 import org.springframework.http.MediaType;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -31,13 +33,26 @@ public class ServiceRecordService {
     @Autowired
     private ServiceRecordRepository recordRepository;
 
-    @Value("${booking.service.url:http://localhost:2005/bookings}")
+    @Autowired(required = false)
+    private RestTemplate loadBalancedRestTemplate;
+
+    @Value("${booking.service.url:http://book-service/bookings}")
     private String bookingServiceUrl;
 
-    @Value("${billing.service.url:http://localhost:2007/billing/internal/invoices/generate}")
+    @Value("${billing.service.url:http://bill-service/billing/internal/invoices/generate}")
     private String billingServiceUrl;
 
-    private final RestTemplate restTemplate = new RestTemplate();
+    @Value("${app.internal.secret:}")
+    private String internalSecret;
+
+    private final RestTemplate fallbackRestTemplate = new RestTemplate();
+
+    private RestTemplate getRestTemplate(String url) {
+        if (url != null && (url.startsWith("http://localhost") || url.startsWith("http://127.0.0.1"))) {
+            return fallbackRestTemplate;
+        }
+        return loadBalancedRestTemplate != null ? loadBalancedRestTemplate : fallbackRestTemplate;
+    }
 
     @Transactional
     public RecordResponse createRecord(CreateRecordRequest req) {
@@ -45,7 +60,6 @@ public class ServiceRecordService {
             throw new IllegalArgumentException("Booking ID and Vehicle ID are required to create a service record");
         }
 
-        // Idempotency: Return existing record if already created for this booking
         Optional<ServiceRecord> existing = recordRepository.findByBookingId(req.getBookingId());
         if (existing.isPresent()) {
             return RecordResponse.fromEntity(existing.get());
@@ -74,7 +88,6 @@ public class ServiceRecordService {
     }
 
     public List<RecordResponse> getRecordsForTechnician(String userEmail, Long userId) {
-        // Return records assigned to this technician or open pending jobs
         return recordRepository.findAllByOrderByCreatedAtDesc()
                 .stream()
                 .filter(r -> r.getStatus() == ServiceRecordStatus.PENDING ||
@@ -106,6 +119,49 @@ public class ServiceRecordService {
     }
 
     @Transactional
+    public RecordResponse updateRecord(Long id, UpdateRecordRequest req, String userRole) {
+        if (!"ADMIN".equalsIgnoreCase(userRole) && !"TECHNICIAN".equalsIgnoreCase(userRole)) {
+            throw new SecurityException("Forbidden: Only technicians or administrators can update service records");
+        }
+
+        ServiceRecord record = recordRepository.findById(id)
+                .orElseThrow(() -> new IllegalArgumentException("Service record not found with ID: " + id));
+
+        if (record.getStatus() == ServiceRecordStatus.COMPLETED || record.getStatus() == ServiceRecordStatus.CANCELLED) {
+            throw new IllegalStateException("Cannot edit a service record in " + record.getStatus() + " state");
+        }
+
+        if (req.getServiceType() != null && !req.getServiceType().isBlank()) {
+            record.setServiceType(req.getServiceType().trim());
+        }
+        if (req.getDescription() != null && !req.getDescription().isBlank()) {
+            record.setDescription(req.getDescription().trim());
+        }
+        if (req.getRemarks() != null) {
+            record.setRemarks(req.getRemarks().trim());
+        }
+        if (req.getTechnicianName() != null && !req.getTechnicianName().isBlank()) {
+            record.setTechnicianName(req.getTechnicianName().trim());
+        }
+
+        ServiceRecord saved = recordRepository.save(record);
+        return RecordResponse.fromEntity(saved);
+    }
+
+    @Transactional
+    public void deleteRecord(Long id, String userRole) {
+        if (!"ADMIN".equalsIgnoreCase(userRole)) {
+            throw new SecurityException("Forbidden: Only administrators can delete service records");
+        }
+        ServiceRecord record = recordRepository.findById(id)
+                .orElseThrow(() -> new IllegalArgumentException("Service record not found with ID: " + id));
+        if (record.getStatus() == ServiceRecordStatus.COMPLETED) {
+            throw new IllegalStateException("Cannot delete a completed service record with potential billing history");
+        }
+        recordRepository.delete(record);
+    }
+
+    @Transactional
     public RecordResponse updateStatus(Long recordId, UpdateRecordStatusRequest req, String userEmail, Long userId, String userRole) {
         boolean isTech = "TECHNICIAN".equalsIgnoreCase(userRole);
         boolean isAdmin = "ADMIN".equalsIgnoreCase(userRole);
@@ -132,7 +188,6 @@ public class ServiceRecordService {
             throw new IllegalArgumentException("Invalid status: " + req.getStatus());
         }
 
-        // Validate lifecycle transitions: PENDING -> IN_PROGRESS -> COMPLETED
         if (record.getStatus() == ServiceRecordStatus.PENDING) {
             if (targetStatus != ServiceRecordStatus.IN_PROGRESS && targetStatus != ServiceRecordStatus.CANCELLED) {
                 throw new IllegalStateException("A pending job must be moved to IN_PROGRESS before it can be completed");
@@ -166,13 +221,9 @@ public class ServiceRecordService {
             record.setRemarks(req.getRemarks().trim());
         }
 
-        // 1. Save updated record state first
         ServiceRecord saved = recordRepository.save(record);
-
-        // 2. Synchronize booking status to keep appointment state updated
         syncBookingStatus(saved.getBookingId(), targetStatus.name());
 
-        // 3. Automatically trigger invoice generation when marked COMPLETED
         if (targetStatus == ServiceRecordStatus.COMPLETED) {
             triggerInvoiceGeneration(saved);
         }
@@ -201,13 +252,15 @@ public class ServiceRecordService {
             HttpHeaders headers = new HttpHeaders();
             headers.setContentType(MediaType.APPLICATION_JSON);
             headers.set("X-Internal-Service", "RECORD-SERVICE");
+            if (internalSecret != null && !internalSecret.isBlank()) {
+                headers.set("X-Internal-Secret", internalSecret);
+            }
             HttpEntity<Map<String, Object>> requestEntity = new HttpEntity<>(payload, headers);
 
-            restTemplate.postForEntity(billingServiceUrl, requestEntity, String.class);
+            getRestTemplate(billingServiceUrl).postForEntity(billingServiceUrl, requestEntity, String.class);
             logger.info("Successfully initiated invoice generation for service record #{}", record.getRecordId());
             return true;
         } catch (Exception e) {
-            // Fail-safe: Record remains preserved even if Billing Service is temporarily unavailable
             logger.error("Failed downstream invoice generation for service record #{}: {}", record.getRecordId(), e.getMessage());
             return false;
         }
@@ -230,9 +283,12 @@ public class ServiceRecordService {
             HttpHeaders headers = new HttpHeaders();
             headers.setContentType(MediaType.APPLICATION_JSON);
             headers.set("X-Internal-Service", "RECORD-SERVICE");
+            if (internalSecret != null && !internalSecret.isBlank()) {
+                headers.set("X-Internal-Secret", internalSecret);
+            }
             Map<String, String> body = Map.of("status", status);
             HttpEntity<Map<String, String>> request = new HttpEntity<>(body, headers);
-            restTemplate.exchange(bookingServiceUrl + "/" + bookingId + "/status", org.springframework.http.HttpMethod.PUT, request, String.class);
+            getRestTemplate(bookingServiceUrl).exchange(bookingServiceUrl + "/" + bookingId + "/status", HttpMethod.PUT, request, String.class);
             logger.info("Synchronized booking #{} status to {}", bookingId, status);
         } catch (Exception e) {
             logger.warn("Could not synchronize booking #{} status with book-service: {}", bookingId, e.getMessage());

@@ -157,4 +157,33 @@ class BillingServiceTest {
         assertThrows(SecurityException.class, () -> billingService.getAllInvoices("CUSTOMER"));
         assertThrows(SecurityException.class, () -> billingService.getAdminSummary("CUSTOMER"));
     }
+
+    @Test
+    @DisplayName("Updates invoice discount/additional charges and deletes unpaid invoice")
+    void testUpdateAndDeleteInvoice() {
+        Invoice inv = new Invoice();
+        inv.setInvoiceNumber("INV-UPD-001");
+        inv.setServiceRecordId(501L);
+        inv.setBookingId(501L);
+        inv.setLaborCharges(new BigDecimal("100.00"));
+        inv.setPartsCharges(new BigDecimal("50.00"));
+        inv.setTaxPercentage(new BigDecimal("10.00"));
+        inv.setTotalAmount(new BigDecimal("165.00"));
+        inv.setPaymentStatus(com.klu.microservices.bill.entity.enums.PaymentStatus.ISSUED);
+        inv.setGeneratedAt(LocalDateTime.now());
+        Invoice saved = invoiceRepository.save(inv);
+
+        com.klu.microservices.bill.dto.UpdateInvoiceRequest upd = new com.klu.microservices.bill.dto.UpdateInvoiceRequest();
+        upd.setAdditionalCharges(new BigDecimal("20.00"));
+        upd.setDiscount(new BigDecimal("10.00"));
+        upd.setRemarks("Applied loyalty discount");
+
+        InvoiceResponse updated = billingService.updateInvoice(saved.getInvoiceId(), upd, "ADMIN");
+        assertEquals(new BigDecimal("160.00"), updated.getSubtotal());
+        assertEquals(new BigDecimal("16.00"), updated.getTaxAmount());
+        assertEquals(new BigDecimal("176.00"), updated.getTotalAmount());
+
+        billingService.deleteInvoice(saved.getInvoiceId(), "ADMIN");
+        assertTrue(invoiceRepository.findById(saved.getInvoiceId()).isEmpty());
+    }
 }

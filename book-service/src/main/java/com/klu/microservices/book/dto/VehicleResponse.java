@@ -13,6 +13,7 @@ public class VehicleResponse {
     private Integer year;
     private String vehicleType;
     private String fuelType;
+    private Integer currentMileage;
     private LocalDateTime createdAt;
 
     public VehicleResponse() {
@@ -31,6 +32,7 @@ public class VehicleResponse {
         res.setYear(v.getYear());
         res.setVehicleType(v.getVehicleType());
         res.setFuelType(v.getFuelType());
+        res.setCurrentMileage(v.getCurrentMileage() != null ? v.getCurrentMileage() : 0);
         res.setCreatedAt(v.getCreatedAt());
         return res;
     }
@@ -105,6 +107,14 @@ public class VehicleResponse {
 
     public void setFuelType(String fuelType) {
         this.fuelType = fuelType;
+    }
+
+    public Integer getCurrentMileage() {
+        return currentMileage;
+    }
+
+    public void setCurrentMileage(Integer currentMileage) {
+        this.currentMileage = currentMileage;
     }
 
     public LocalDateTime getCreatedAt() {

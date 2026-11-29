@@ -1,0 +1,1168 @@
+{
+  "info": {
+    "_postman_id": "precisionauto-review2-complete-collection",
+    "name": "PrecisionAuto Review 2 - Complete SOA Microservices Collection",
+    "description": "Complete Review 2 Postman collection covering Authentication, User Management, Vehicle & Booking CRUD, Billing CRUD, Records CRUD, JWT Security, Role-Based Authorization, API Gateway Routing, Inter-Service Communication, Health Checks, Negative Cases, and End-to-End Business Workflow.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "item": [
+    {
+      "name": "1. Authentication",
+      "item": [
+        {
+          "name": "Register Customer (POST /auth/register)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status is 200 OK', () => pm.response.to.have.status(200));",
+                  "const json = pm.response.json();",
+                  "pm.test('Customer approved and JWT issued', () => {",
+                  "  pm.expect(json.role).to.eql('CUSTOMER');",
+                  "  pm.expect(json.status).to.eql('APPROVED');",
+                  "  pm.expect(json.token).to.be.a('string').and.not.empty;",
+                  "});",
+                  "if (json.token) { pm.environment.set('jwt_token', json.token); pm.environment.set('user_token', json.token); }",
+                  "if (json.userId) { pm.environment.set('user_id', json.userId); }"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Review2 Demo Customer\",\n  \"email\": \"{{demo_email}}\",\n  \"password\": \"Pass@Precision2026!\",\n  \"role\": \"CUSTOMER\"\n}"
+            },
+            "url": "{{gateway_url}}/auth/register"
+          }
+        },
+        {
+          "name": "Login Customer (POST /auth/login)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status is 200 OK', () => pm.response.to.have.status(200));",
+                  "const json = pm.response.json();",
+                  "pm.test('JWT token present without password', () => {",
+                  "  pm.expect(json.token).to.be.a('string').and.not.empty;",
+                  "  pm.expect(json.password).to.be.undefined;",
+                  "});",
+                  "if (json.token) { pm.environment.set('jwt_token', json.token); pm.environment.set('user_token', json.token); }",
+                  "if (json.userId) { pm.environment.set('user_id', json.userId); }"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{demo_email}}\",\n  \"password\": \"Pass@Precision2026!\",\n  \"role\": \"CUSTOMER\"\n}"
+            },
+            "url": "{{gateway_url}}/auth/login"
+          }
+        },
+        {
+          "name": "Register Technician Pending Approval (POST /auth/register)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status is 200 OK', () => pm.response.to.have.status(200));",
+                  "const json = pm.response.json();",
+                  "pm.test('Technician pending approval without token', () => {",
+                  "  pm.expect(json.role).to.eql('TECHNICIAN');",
+                  "  pm.expect(json.status).to.eql('PENDING_APPROVAL');",
+                  "  pm.expect(json.token).to.be.null;",
+                  "});",
+                  "if (json.userId) { pm.environment.set('tech_id', json.userId); }"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Review2 Demo Tech\",\n  \"email\": \"{{tech_email}}\",\n  \"password\": \"Pass@Precision2026!\",\n  \"role\": \"TECHNICIAN\"\n}"
+            },
+            "url": "{{gateway_url}}/auth/register"
+          }
+        },
+        {
+          "name": "Login Admin (POST /auth/login)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status is 200 OK', () => pm.response.to.have.status(200));",
+                  "const json = pm.response.json();",
+                  "pm.test('Admin role and token verified', () => {",
+                  "  pm.expect(json.role).to.eql('ADMIN');",
+                  "  pm.expect(json.token).to.be.a('string').and.not.empty;",
+                  "});",
+                  "if (json.token) { pm.environment.set('admin_token', json.token); }"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{admin_email}}\",\n  \"password\": \"{{admin_password}}\",\n  \"role\": \"ADMIN\"\n}"
+            },
+            "url": "{{gateway_url}}/auth/login"
+          }
+        },
+        {
+          "name": "Approve Technician (PUT /auth/technicians/{{tech_id}}/approve)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status is 200 OK', () => pm.response.to.have.status(200));",
+                  "pm.test('Technician status updated to APPROVED', () => pm.expect(pm.response.json().status).to.eql('APPROVED'));"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{admin_token}}", "type": "string" }] },
+            "method": "PUT",
+            "url": "{{gateway_url}}/auth/technicians/{{tech_id}}/approve"
+          }
+        },
+        {
+          "name": "Login Approved Technician (POST /auth/login)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status is 200 OK', () => pm.response.to.have.status(200));",
+                  "const json = pm.response.json();",
+                  "if (json.token) { pm.environment.set('tech_token', json.token); }"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{tech_email}}\",\n  \"password\": \"Pass@Precision2026!\",\n  \"role\": \"TECHNICIAN\"\n}"
+            },
+            "url": "{{gateway_url}}/auth/login"
+          }
+        }
+      ]
+    },
+    {
+      "name": "2. User Management",
+      "item": [
+        {
+          "name": "Get My Profile (GET /auth/profile)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status is 200 OK', () => pm.response.to.have.status(200));",
+                  "const json = pm.response.json();",
+                  "pm.test('Email returned and password omitted', () => {",
+                  "  pm.expect(json.email).to.eql(pm.environment.get('demo_email'));",
+                  "  pm.expect(json.password).to.be.undefined;",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{user_token}}", "type": "string" }] },
+            "method": "GET",
+            "url": "{{gateway_url}}/auth/profile"
+          }
+        },
+        {
+          "name": "Update My Profile (PUT /auth/profile)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status is 200 OK', () => pm.response.to.have.status(200));",
+                  "pm.test('Name updated', () => pm.expect(pm.response.json().name).to.eql('Review2 Demo Customer Updated'));"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{user_token}}", "type": "string" }] },
+            "method": "PUT",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Review2 Demo Customer Updated\"\n}"
+            },
+            "url": "{{gateway_url}}/auth/profile"
+          }
+        },
+        {
+          "name": "Get All Users - Admin (GET /auth/users)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status is 200 OK', () => pm.response.to.have.status(200));",
+                  "pm.test('Returns user array', () => pm.expect(pm.response.json()).to.be.an('array'));"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{admin_token}}", "type": "string" }] },
+            "method": "GET",
+            "url": "{{gateway_url}}/auth/users"
+          }
+        },
+        {
+          "name": "Get User By ID - Admin (GET /auth/users/{{user_id}})",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": ["pm.test('Status is 200 OK', () => pm.response.to.have.status(200));"],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{admin_token}}", "type": "string" }] },
+            "method": "GET",
+            "url": "{{gateway_url}}/auth/users/{{user_id}}"
+          }
+        },
+        {
+          "name": "Update User By Admin (PUT /auth/users/{{user_id}})",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": ["pm.test('Status is 200 OK', () => pm.response.to.have.status(200));"],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{admin_token}}", "type": "string" }] },
+            "method": "PUT",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Review2 Managed Customer\",\n  \"status\": \"APPROVED\"\n}"
+            },
+            "url": "{{gateway_url}}/auth/users/{{user_id}}"
+          }
+        },
+        {
+          "name": "Get Pending Technicians - Admin (GET /auth/technicians/pending)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": ["pm.test('Status is 200 OK', () => pm.response.to.have.status(200));"],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{admin_token}}", "type": "string" }] },
+            "method": "GET",
+            "url": "{{gateway_url}}/auth/technicians/pending"
+          }
+        },
+        {
+          "name": "Get All Technicians - Admin (GET /auth/technicians)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": ["pm.test('Status is 200 OK', () => pm.response.to.have.status(200));"],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{admin_token}}", "type": "string" }] },
+            "method": "GET",
+            "url": "{{gateway_url}}/auth/technicians"
+          }
+        }
+      ]
+    },
+    {
+      "name": "3. Booking CRUD",
+      "item": [
+        {
+          "name": "Add Vehicle for Booking (POST /vehicles)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status is 201 Created', () => pm.response.to.have.status(201));",
+                  "const json = pm.response.json();",
+                  "if (json.vehicleId) pm.environment.set('vehicle_id', json.vehicleId);"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{user_token}}", "type": "string" }] },
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"registrationNumber\": \"KA01-REV2-99\",\n  \"make\": \"Toyota\",\n  \"model\": \"Camry\",\n  \"year\": 2024,\n  \"vehicleType\": \"Sedan\",\n  \"fuelType\": \"Hybrid\"\n}"
+            },
+            "url": "{{gateway_url}}/vehicles"
+          }
+        },
+        {
+          "name": "Get My Vehicles (GET /vehicles)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": ["pm.test('Status is 200 OK', () => pm.response.to.have.status(200));"],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{user_token}}", "type": "string" }] },
+            "method": "GET",
+            "url": "{{gateway_url}}/vehicles"
+          }
+        },
+        {
+          "name": "Get Service Bays (Public GET /bookings/bays)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": ["pm.test('Status is 200 OK', () => pm.response.to.have.status(200));"],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "url": "{{gateway_url}}/bookings/bays"
+          }
+        },
+        {
+          "name": "Get Available Slots (Public GET /bookings/slots)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status is 200 OK', () => pm.response.to.have.status(200));",
+                  "const slots = pm.response.json();",
+                  "const open = Array.isArray(slots) ? slots.find(s => s.status === 'AVAILABLE') : null;",
+                  "if (open) pm.environment.set('slot_id', open.slotId);"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "url": "{{gateway_url}}/bookings/slots?date=2026-12-15"
+          }
+        },
+        {
+          "name": "Create Booking (POST /bookings)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status is 201 Created', () => pm.response.to.have.status(201));",
+                  "const json = pm.response.json();",
+                  "pm.test('Booking confirmed', () => pm.expect(json.status).to.eql('CONFIRMED'));",
+                  "if (json.bookingId) pm.environment.set('booking_id', json.bookingId);"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{user_token}}", "type": "string" }] },
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"vehicleId\": {{vehicle_id}},\n  \"slotId\": {{slot_id}},\n  \"serviceType\": \"Oil & Fluid Service\",\n  \"notes\": \"Review 2 demo booking\"\n}"
+            },
+            "url": "{{gateway_url}}/bookings"
+          }
+        },
+        {
+          "name": "Get My Bookings (GET /bookings/my)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": ["pm.test('Status is 200 OK', () => pm.response.to.have.status(200));"],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{user_token}}", "type": "string" }] },
+            "method": "GET",
+            "url": "{{gateway_url}}/bookings/my"
+          }
+        },
+        {
+          "name": "Get Booking By ID (GET /bookings/{{booking_id}})",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": ["pm.test('Status is 200 OK', () => pm.response.to.have.status(200));"],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{user_token}}", "type": "string" }] },
+            "method": "GET",
+            "url": "{{gateway_url}}/bookings/{{booking_id}}"
+          }
+        },
+        {
+          "name": "Update Booking (PUT /bookings/{{booking_id}})",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status is 200 OK', () => pm.response.to.have.status(200));",
+                  "pm.test('Notes updated', () => pm.expect(pm.response.json().notes).to.eql('Updated synthetic 5W-30 oil check'));"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{user_token}}", "type": "string" }] },
+            "method": "PUT",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"serviceType\": \"Oil & Fluid Service\",\n  \"notes\": \"Updated synthetic 5W-30 oil check\"\n}"
+            },
+            "url": "{{gateway_url}}/bookings/{{booking_id}}"
+          }
+        },
+        {
+          "name": "Get All Bookings - Admin (GET /bookings)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": ["pm.test('Status is 200 OK', () => pm.response.to.have.status(200));"],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{admin_token}}", "type": "string" }] },
+            "method": "GET",
+            "url": "{{gateway_url}}/bookings"
+          }
+        },
+        {
+          "name": "Delete Demo Booking (DELETE /bookings/{{booking_id}})",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": ["pm.test('Status is 200 OK', () => pm.response.to.have.status(200));"],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{user_token}}", "type": "string" }] },
+            "method": "DELETE",
+            "url": "{{gateway_url}}/bookings/{{booking_id}}"
+          }
+        }
+      ]
+    },
+    {
+      "name": "4. Records CRUD",
+      "item": [
+        {
+          "name": "Create Service Record (POST /records)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status is 201 Created', () => pm.response.to.have.status(201));",
+                  "const json = pm.response.json();",
+                  "if (json.recordId) pm.environment.set('record_id', json.recordId);"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{admin_token}}", "type": "string" }] },
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"bookingId\": 999001,\n  \"vehicleId\": {{vehicle_id}},\n  \"serviceType\": \"Brake Services\",\n  \"description\": \"Demo brake inspection record\",\n  \"customerEmail\": \"{{demo_email}}\"\n}"
+            },
+            "url": "{{gateway_url}}/records"
+          }
+        },
+        {
+          "name": "Get Customer Records (GET /records/customer)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": ["pm.test('Status is 200 OK', () => pm.response.to.have.status(200));"],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{user_token}}", "type": "string" }] },
+            "method": "GET",
+            "url": "{{gateway_url}}/records/customer"
+          }
+        },
+        {
+          "name": "Get Technician Queue (GET /records/technician)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": ["pm.test('Status is 200 OK', () => pm.response.to.have.status(200));"],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{tech_token}}", "type": "string" }] },
+            "method": "GET",
+            "url": "{{gateway_url}}/records/technician"
+          }
+        },
+        {
+          "name": "Get Record By ID (GET /records/{{record_id}})",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": ["pm.test('Status is 200 OK', () => pm.response.to.have.status(200));"],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{user_token}}", "type": "string" }] },
+            "method": "GET",
+            "url": "{{gateway_url}}/records/{{record_id}}"
+          }
+        },
+        {
+          "name": "Update Record Details (PUT /records/{{record_id}})",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": ["pm.test('Status is 200 OK', () => pm.response.to.have.status(200));"],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{tech_token}}", "type": "string" }] },
+            "method": "PUT",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"description\": \"Updated brake rotor inspection\",\n  \"technicianName\": \"Review2 Demo Tech\"\n}"
+            },
+            "url": "{{gateway_url}}/records/{{record_id}}"
+          }
+        },
+        {
+          "name": "Delete Demo Record - Admin (DELETE /records/{{record_id}})",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": ["pm.test('Status is 200 OK', () => pm.response.to.have.status(200));"],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{admin_token}}", "type": "string" }] },
+            "method": "DELETE",
+            "url": "{{gateway_url}}/records/{{record_id}}"
+          }
+        }
+      ]
+    },
+    {
+      "name": "5. Billing CRUD",
+      "item": [
+        {
+          "name": "Create Demo Invoice - Admin (POST /billing/invoices)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status is 201 Created', () => pm.response.to.have.status(201));",
+                  "const json = pm.response.json();",
+                  "pm.test('Total calculated accurately (120 + 130 = 250 + 25 tax = 275)', () => pm.expect(Number(json.totalAmount)).to.eql(275));",
+                  "if (json.invoiceId) pm.environment.set('billing_id', json.invoiceId);"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{admin_token}}", "type": "string" }] },
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"serviceRecordId\": 999002,\n  \"bookingId\": 999002,\n  \"customerEmail\": \"{{demo_email}}\",\n  \"customerName\": \"Review2 Demo Customer\",\n  \"vehicleRegistrationNumber\": \"KA01-REV2-99\",\n  \"vehicleMake\": \"Toyota\",\n  \"vehicleModel\": \"Camry\",\n  \"serviceType\": \"Brake Services\",\n  \"technicianName\": \"Review2 Demo Tech\",\n  \"remarks\": \"Demo invoice for CRUD verification\"\n}"
+            },
+            "url": "{{gateway_url}}/billing/invoices"
+          }
+        },
+        {
+          "name": "Get My Invoices (GET /billing/my-invoices)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": ["pm.test('Status is 200 OK', () => pm.response.to.have.status(200));"],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{user_token}}", "type": "string" }] },
+            "method": "GET",
+            "url": "{{gateway_url}}/billing/my-invoices"
+          }
+        },
+        {
+          "name": "Get Invoice By ID (GET /billing/invoices/{{billing_id}})",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": ["pm.test('Status is 200 OK', () => pm.response.to.have.status(200));"],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{user_token}}", "type": "string" }] },
+            "method": "GET",
+            "url": "{{gateway_url}}/billing/invoices/{{billing_id}}"
+          }
+        },
+        {
+          "name": "Download Invoice PDF (GET /billing/invoices/{{billing_id}}/pdf)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status is 200 OK', () => pm.response.to.have.status(200));",
+                  "pm.test('Content-Type is PDF', () => pm.expect(pm.response.headers.get('Content-Type')).to.include('application/pdf'));"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{user_token}}", "type": "string" }] },
+            "method": "GET",
+            "url": "{{gateway_url}}/billing/invoices/{{billing_id}}/pdf"
+          }
+        },
+        {
+          "name": "Update Invoice Details - Admin (PUT /billing/invoices/{{billing_id}})",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status is 200 OK', () => pm.response.to.have.status(200));",
+                  "pm.test('Discount recalculated total', () => pm.expect(Number(pm.response.json().discount)).to.eql(25));"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{admin_token}}", "type": "string" }] },
+            "method": "PUT",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"discount\": 25.00,\n  \"remarks\": \"Applied review discount\"\n}"
+            },
+            "url": "{{gateway_url}}/billing/invoices/{{billing_id}}"
+          }
+        },
+        {
+          "name": "Get Admin Billing Summary (GET /billing/admin/summary)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": ["pm.test('Status is 200 OK', () => pm.response.to.have.status(200));"],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{admin_token}}", "type": "string" }] },
+            "method": "GET",
+            "url": "{{gateway_url}}/billing/admin/summary"
+          }
+        },
+        {
+          "name": "Delete Demo Invoice - Admin (DELETE /billing/invoices/{{billing_id}})",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": ["pm.test('Status is 200 OK', () => pm.response.to.have.status(200));"],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{admin_token}}", "type": "string" }] },
+            "method": "DELETE",
+            "url": "{{gateway_url}}/billing/invoices/{{billing_id}}"
+          }
+        }
+      ]
+    },
+    {
+      "name": "6. JWT Security",
+      "item": [
+        {
+          "name": "Missing JWT Rejected (GET /vehicles -> 401)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": ["pm.test('Returns 401 Unauthorized', () => pm.response.to.have.status(401));"],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": { "method": "GET", "url": "{{gateway_url}}/vehicles" }
+        },
+        {
+          "name": "Invalid JWT Rejected (GET /bookings/my -> 401)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": ["pm.test('Returns 401 Unauthorized', () => pm.response.to.have.status(401));"],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "invalid.jwt.token", "type": "string" }] },
+            "method": "GET",
+            "url": "{{gateway_url}}/bookings/my"
+          }
+        },
+        {
+          "name": "Direct Microservice Port Bypass Blocked (GET {{booking_url}}/bookings -> 401)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": ["pm.test('Direct port without JWT returns 401', () => pm.response.to.have.status(401));"],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "X-User-Role", "value": "ADMIN" }],
+            "url": "{{booking_url}}/bookings"
+          }
+        }
+      ]
+    },
+    {
+      "name": "7. Role-Based Authorization",
+      "item": [
+        {
+          "name": "Customer Blocked from Admin Users (GET /auth/users -> 403)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": ["pm.test('Returns 403 Forbidden', () => pm.response.to.have.status(403));"],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{user_token}}", "type": "string" }] },
+            "method": "GET",
+            "url": "{{gateway_url}}/auth/users"
+          }
+        },
+        {
+          "name": "Customer Blocked from Technician Queue (GET /records/technician -> 403)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": ["pm.test('Returns 403 Forbidden', () => pm.response.to.have.status(403));"],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{user_token}}", "type": "string" }] },
+            "method": "GET",
+            "url": "{{gateway_url}}/records/technician"
+          }
+        },
+        {
+          "name": "Customer Blocked from Admin Billing Summary (GET /billing/admin/summary -> 403)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": ["pm.test('Returns 403 Forbidden', () => pm.response.to.have.status(403));"],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{user_token}}", "type": "string" }] },
+            "method": "GET",
+            "url": "{{gateway_url}}/billing/admin/summary"
+          }
+        }
+      ]
+    },
+    {
+      "name": "8. API Gateway",
+      "item": [
+        {
+          "name": "Gateway Public Route -> Book Service Bays",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": ["pm.test('Gateway routes /bookings/bays', () => pm.response.to.have.status(200));"],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": { "method": "GET", "url": "{{gateway_url}}/bookings/bays" }
+        },
+        {
+          "name": "Gateway Unknown Route -> 404",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": ["pm.test('Unknown route returns 404', () => pm.response.to.have.status(404));"],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": { "method": "GET", "url": "{{gateway_url}}/nonexistent/route" }
+        }
+      ]
+    },
+    {
+      "name": "9. Inter-Service Communication",
+      "item": [
+        {
+          "name": "Admin Reconcile Invoice (Record -> Bill Service)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": ["pm.test('Returns 200 or 400 depending on record status', () => pm.expect([200,400]).to.include(pm.response.code));"],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{admin_token}}", "type": "string" }] },
+            "method": "POST",
+            "url": "{{gateway_url}}/records/{{record_id}}/reconcile-invoice"
+          }
+        }
+      ]
+    },
+    {
+      "name": "10. Service Health Checks",
+      "item": [
+        { "name": "Eureka Server Health", "request": { "method": "GET", "url": "http://localhost:8761/actuator/health" } },
+        { "name": "API Gateway Health", "request": { "method": "GET", "url": "{{gateway_url}}/actuator/health" } },
+        { "name": "Auth Service Health", "request": { "method": "GET", "url": "{{auth_url}}/actuator/health" } },
+        { "name": "Book Service Health", "request": { "method": "GET", "url": "{{booking_url}}/actuator/health" } },
+        { "name": "Record Service Health", "request": { "method": "GET", "url": "{{records_url}}/actuator/health" } },
+        { "name": "Bill Service Health", "request": { "method": "GET", "url": "{{billing_url}}/actuator/health" } }
+      ]
+    },
+    {
+      "name": "11. Negative Test Cases",
+      "item": [
+        {
+          "name": "Public Admin Signup Blocked (POST /auth/register -> 400)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": ["pm.test('Returns 400 Bad Request', () => pm.response.to.have.status(400));"],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"name\": \"Fake Admin\",\n  \"email\": \"fake.admin@precisionauto.com\",\n  \"password\": \"Pass@123\",\n  \"role\": \"ADMIN\"\n}" },
+            "url": "{{gateway_url}}/auth/register"
+          }
+        },
+        {
+          "name": "Invalid Login Credentials (POST /auth/login -> 401)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": ["pm.test('Returns 401 Unauthorized', () => pm.response.to.have.status(401));"],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"email\": \"{{demo_email}}\",\n  \"password\": \"WrongPassword!\",\n  \"role\": \"CUSTOMER\"\n}" },
+            "url": "{{gateway_url}}/auth/login"
+          }
+        },
+        {
+          "name": "Invalid Vehicle Body Validation (POST /vehicles -> 400)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": ["pm.test('Returns 400 Validation Error', () => pm.response.to.have.status(400));"],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{user_token}}", "type": "string" }] },
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"registrationNumber\": \"X\",\n  \"make\": \"\",\n  \"model\": \"\",\n  \"year\": 1800\n}" },
+            "url": "{{gateway_url}}/vehicles"
+          }
+        },
+        {
+          "name": "Booking Not Found (GET /bookings/999999 -> 404)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": ["pm.test('Returns 404 Not Found', () => pm.response.to.have.status(404));"],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{admin_token}}", "type": "string" }] },
+            "method": "GET",
+            "url": "{{gateway_url}}/bookings/999999"
+          }
+        }
+      ]
+    },
+    {
+      "name": "12. End-to-End Business Workflow",
+      "item": [
+        {
+          "name": "E2E Step 1: Get Available Slot",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+                  "const open = pm.response.json().find(s => s.status === 'AVAILABLE');",
+                  "if (open) pm.environment.set('slot_id', open.slotId);"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": { "method": "GET", "url": "{{gateway_url}}/bookings/slots?date=2026-12-20" }
+        },
+        {
+          "name": "E2E Step 2: Create Booking (Book -> Record)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status is 201', () => pm.response.to.have.status(201));",
+                  "pm.environment.set('booking_id', pm.response.json().bookingId);"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{user_token}}", "type": "string" }] },
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"vehicleId\": {{vehicle_id}},\n  \"slotId\": {{slot_id}},\n  \"serviceType\": \"General Maintenance\",\n  \"notes\": \"E2E workflow test\"\n}" },
+            "url": "{{gateway_url}}/bookings"
+          }
+        },
+        {
+          "name": "E2E Step 3: Locate Linked Service Record",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+                  "const bid = Number(pm.environment.get('booking_id'));",
+                  "const rec = pm.response.json().find(r => r.bookingId === bid);",
+                  "if (rec) pm.environment.set('record_id', rec.recordId);"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{user_token}}", "type": "string" }] },
+            "method": "GET",
+            "url": "{{gateway_url}}/records/customer"
+          }
+        },
+        {
+          "name": "E2E Step 4: Technician Starts Work (IN_PROGRESS)",
+          "event": [
+            {
+              "listen": "test",
+              "script": { "exec": ["pm.test('Status is 200', () => pm.response.to.have.status(200));"], "type": "text/javascript" }
+            }
+          ],
+          "request": {
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{tech_token}}", "type": "string" }] },
+            "method": "PUT",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"status\": \"IN_PROGRESS\",\n  \"technicianName\": \"Review2 Demo Tech\"\n}" },
+            "url": "{{gateway_url}}/records/{{record_id}}/status"
+          }
+        },
+        {
+          "name": "E2E Step 5: Technician Completes Work (COMPLETED -> Booking Sync + Auto Invoice)",
+          "event": [
+            {
+              "listen": "test",
+              "script": { "exec": ["pm.test('Status is 200', () => pm.response.to.have.status(200));"], "type": "text/javascript" }
+            }
+          ],
+          "request": {
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{tech_token}}", "type": "string" }] },
+            "method": "PUT",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"status\": \"COMPLETED\",\n  \"remarks\": \"40-point inspection passed; fluids topped up.\"\n}" },
+            "url": "{{gateway_url}}/records/{{record_id}}/status"
+          }
+        },
+        {
+          "name": "E2E Step 6: Retrieve Generated Customer Invoice & PDF",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+                  "const rid = Number(pm.environment.get('record_id'));",
+                  "const inv = pm.response.json().find(i => i.serviceRecordId === rid);",
+                  "pm.test('Invoice automatically generated', () => pm.expect(inv).to.not.be.undefined);",
+                  "if (inv) pm.environment.set('billing_id', inv.invoiceId);"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{user_token}}", "type": "string" }] },
+            "method": "GET",
+            "url": "{{gateway_url}}/billing/my-invoices"
+          }
+        }
+      ]
+    }
+  ]
+}

@@ -3,7 +3,6 @@ import {
   FaFileInvoiceDollar,
   FaCalendarAlt,
   FaCar,
-  FaTools,
   FaCheckCircle,
   FaSpinner,
   FaDownload,
@@ -14,7 +13,7 @@ import {
   FaShieldAlt,
   FaInfoCircle,
 } from 'react-icons/fa';
-import { api, fetchWithAuth, API_BASE_URL } from '../../utils/api';
+import { api, fetchWithAuth } from '../../utils/api';
 import { downloadClientSideInvoicePdf } from '../../utils/pdfGenerator';
 
 const CustomerBillings = () => {
@@ -38,7 +37,20 @@ const CustomerBillings = () => {
   };
 
   useEffect(() => {
-    fetchInvoices();
+    let ignore = false;
+    (async () => {
+      try {
+        const data = await api.get('/billing/my-invoices');
+        if (!ignore) setInvoices(Array.isArray(data) ? data : []);
+      } catch (err) {
+        if (!ignore) setError(err.message || 'Failed to retrieve your billing records');
+      } finally {
+        if (!ignore) setLoading(false);
+      }
+    })();
+    return () => {
+      ignore = true;
+    };
   }, []);
 
   const handleDownloadPdf = async (inv) => {

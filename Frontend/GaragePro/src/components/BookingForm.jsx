@@ -23,7 +23,7 @@ const SUPPORTED_SERVICES = [
 ];
 
 const BookingForm = ({ onSuccess, initialService }) => {
-  const { isAuthenticated, user } = useAuth();
+  const { isAuthenticated } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
 
@@ -95,15 +95,44 @@ const BookingForm = ({ onSuccess, initialService }) => {
   };
 
   useEffect(() => {
-    if (isAuthenticated) {
-      fetchVehicles();
-    }
+    if (!isAuthenticated) return;
+    let ignore = false;
+    (async () => {
+      try {
+        const data = await api.get('/vehicles');
+        if (ignore) return;
+        const list = Array.isArray(data) ? data : [];
+        setVehicles(list);
+        if (list.length > 0) {
+          setSelectedVehicleId((prev) => prev || list[0].vehicleId);
+        }
+      } catch (err) {
+        if (!ignore) setError(err.message || 'Failed to fetch registered vehicles');
+      } finally {
+        if (!ignore) setLoadingVehicles(false);
+      }
+    })();
+    return () => {
+      ignore = true;
+    };
   }, [isAuthenticated]);
 
   useEffect(() => {
-    if (isAuthenticated && selectedDate) {
-      fetchSlots(selectedDate);
-    }
+    if (!isAuthenticated || !selectedDate) return;
+    let ignore = false;
+    (async () => {
+      try {
+        const data = await api.get(`/bookings/slots?date=${selectedDate}`);
+        if (!ignore) setSlots(Array.isArray(data) ? data : []);
+      } catch (err) {
+        if (!ignore) setError(err.message || 'Failed to fetch slot availability');
+      } finally {
+        if (!ignore) setLoadingSlots(false);
+      }
+    })();
+    return () => {
+      ignore = true;
+    };
   }, [isAuthenticated, selectedDate]);
 
   // Handle Quick Add Vehicle
@@ -228,7 +257,7 @@ const BookingForm = ({ onSuccess, initialService }) => {
 
         <div className="flex flex-wrap items-center justify-center gap-4 pt-2">
           <button
-            onClick={() => navigate('/dashboard/my-bookings')}
+            onClick={() => { if (onSuccess) onSuccess(); navigate('/dashboard/my-bookings'); }}
             className="btn-primary px-6 py-3 text-sm cursor-pointer"
           >
             View in My Bookings
@@ -374,7 +403,11 @@ const BookingForm = ({ onSuccess, initialService }) => {
               type="date"
               min={new Date().toISOString().split('T')[0]}
               value={selectedDate}
-              onChange={(e) => setSelectedDate(e.target.value)}
+              onChange={(e) => {
+                setSelectedDate(e.target.value);
+                setSelectedSlotId(null);
+                setLoadingSlots(true);
+              }}
               className="bg-slate-900 border border-surface-border rounded-lg px-3 py-1.5 text-xs text-white focus:outline-none focus:border-accent"
             />
           </div>

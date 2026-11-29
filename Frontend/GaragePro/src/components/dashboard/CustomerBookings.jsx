@@ -1,7 +1,6 @@
 import { useState, useEffect } from 'react';
-import { FaCalendarAlt, FaCar, FaClock, FaTools, FaTimesCircle, FaCheckCircle, FaSpinner, FaPlus, FaCheck, FaFileInvoiceDollar } from 'react-icons/fa';
+import { FaCalendarAlt, FaCar, FaClock, FaTools, FaCheckCircle, FaSpinner, FaPlus, FaCheck, FaFileInvoiceDollar } from 'react-icons/fa';
 import { api } from '../../utils/api';
-import { useAuth } from '../../context/AuthContext';
 import { useNavigate } from 'react-router-dom';
 
 const CustomerBookings = () => {
@@ -9,7 +8,6 @@ const CustomerBookings = () => {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [cancellingId, setCancellingId] = useState(null);
-  const { setIsBookingOpen } = useAuth();
   const navigate = useNavigate();
 
   const fetchBookings = async () => {
@@ -55,7 +53,47 @@ const CustomerBookings = () => {
   };
 
   useEffect(() => {
-    fetchBookings();
+    let ignore = false;
+    (async () => {
+      try {
+        const [bookingsData, recordsData] = await Promise.all([
+          api.get('/bookings/my').catch(() => []),
+          api.get('/records/customer').catch(() => []),
+        ]);
+        if (ignore) return;
+        const myRecords = Array.isArray(recordsData) ? recordsData : [];
+        const recordsByBookingId = new Map();
+        myRecords.forEach((r) => {
+          if (r.bookingId) {
+            recordsByBookingId.set(r.bookingId, r);
+          }
+        });
+        const updatedBookings = (Array.isArray(bookingsData) ? bookingsData : []).map((b) => {
+          const matchingRecord = recordsByBookingId.get(b.bookingId);
+          let effectiveStatus = b.status;
+          if (matchingRecord) {
+            if (matchingRecord.status === 'COMPLETED') {
+              effectiveStatus = 'COMPLETED';
+            } else if (matchingRecord.status === 'IN_PROGRESS' && b.status === 'CONFIRMED') {
+              effectiveStatus = 'IN_PROGRESS';
+            }
+          }
+          return {
+            ...b,
+            status: effectiveStatus,
+            serviceRecord: matchingRecord,
+          };
+        });
+        setBookings(updatedBookings);
+      } catch (err) {
+        if (!ignore) setError(err.message || 'Failed to retrieve your bookings');
+      } finally {
+        if (!ignore) setLoading(false);
+      }
+    })();
+    return () => {
+      ignore = true;
+    };
   }, []);
 
   const handleCancel = async (bookingId) => {

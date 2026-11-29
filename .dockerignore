@@ -1,0 +1,5 @@
+target/
+.git/
+*.log
+application-local.properties
+.env

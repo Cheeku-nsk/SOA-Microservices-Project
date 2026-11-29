@@ -1,8 +1,15 @@
 package com.klu.microservices.record.dto;
 
+import jakarta.validation.constraints.NotNull;
+
 public class CreateRecordRequest {
+
+    @NotNull(message = "Booking ID is required")
     private Long bookingId;
+
+    @NotNull(message = "Vehicle ID is required")
     private Long vehicleId;
+
     private String serviceType;
     private String description;
     private String customerEmail;

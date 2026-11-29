@@ -1,22 +1,15 @@
-# Multi-stage Dockerfile for API-GATEWAY (Spring Boot 4.1.1, Java 21)
-FROM maven:3.9.9-eclipse-temurin-21-alpine AS builder
-WORKDIR /build
-
+FROM maven:3.9.9-eclipse-temurin-21-alpine AS build
+WORKDIR /app
 COPY pom.xml .
+RUN mvn -B dependency:go-offline
 COPY src ./src
+RUN mvn -B package -DskipTests
 
-RUN --mount=type=cache,target=/root/.m2 \
-    mvn clean package -DskipTests -B && \
-    cp $(ls target/*.jar | grep -v original | head -n 1) /build/app.jar
-
-# Runtime stage
 FROM eclipse-temurin:21-jre-alpine
 WORKDIR /app
-
 RUN apk add --no-cache curl
-
-COPY --from=builder /build/app.jar app.jar
-
+COPY --from=build /app/target/*.jar app.jar
 EXPOSE 8080
-
-ENTRYPOINT ["sh", "-c", "exec java $JAVA_OPTS -jar app.jar"]
+HEALTHCHECK --interval=15s --timeout=5s --start-period=35s --retries=5 \
+  CMD curl -fsS http://localhost:8080/actuator/health || exit 1
+ENTRYPOINT ["java", "-XX:+UseContainerSupport", "-XX:MaxRAMPercentage=75.0", "-jar", "app.jar"]

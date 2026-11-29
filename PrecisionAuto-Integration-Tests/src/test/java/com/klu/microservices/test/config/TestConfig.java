@@ -6,7 +6,7 @@ import java.net.URL;
 
 public class TestConfig {
 
-    public static final String BASE_URL = "http://localhost:8080";
+    public static final String BASE_URL = System.getProperty("gateway.url", "http://localhost:8080");
 
     // Application Gateway Service Prefixes
     public static final String AUTH_PREFIX = "/auth";

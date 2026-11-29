@@ -17,14 +17,38 @@ import java.time.LocalDate;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import static io.restassured.RestAssured.given;
 import static org.hamcrest.Matchers.*;
 import static org.junit.jupiter.api.Assertions.*;
 
-@DisplayName("PrecisionAuto Care — Billing & Invoicing Integration Tests (Invoice Only)")
+@DisplayName("PrecisionAuto Care \u2014 Billing & Invoicing Integration Tests (Invoice Only)")
 @TestMethodOrder(MethodOrderer.OrderAnnotation.class)
 public class BillingIntegrationTest extends BaseIntegrationTest {
+
+    /** Shared counter so each billing test picks a unique far-future date band (days 20-100). */
+    private static final AtomicInteger DATE_OFFSET_COUNTER = new AtomicInteger(20);
+
+    /**
+     * Finds the first date in [startOffset, startOffset+20) that has at least one AVAILABLE slot.
+     * Uses far-future dates to avoid collisions with BookingIntegrationTest (days 1-8).
+     */
+    private Long findAvailableSlotInFuture(int startOffset) {
+        for (int dayOffset = startOffset; dayOffset < startOffset + 20; dayOffset++) {
+            LocalDate candidate = LocalDate.now().plusDays(dayOffset);
+            Response slotsRes = given()
+                    .spec(RestAssuredConfig.baseRequest())
+                    .queryParam("date", candidate.toString())
+                    .when()
+                    .get(TestConfig.BOOKINGS_PREFIX + "/slots");
+            List<Integer> available = slotsRes.jsonPath().getList("findAll { it.status == 'AVAILABLE' }.slotId");
+            if (available != null && !available.isEmpty()) {
+                return available.get(0).longValue();
+            }
+        }
+        return null;
+    }
 
     private Map<String, Object> createCompletedService(String customerToken, String serviceType, String remarks) {
         String adminToken = AuthHelper.getAdminToken();
@@ -40,14 +64,11 @@ public class BillingIntegrationTest extends BaseIntegrationTest {
                 .post(TestConfig.VEHICLES_PREFIX);
         Long vehicleId = vehRes.jsonPath().getLong("vehicleId");
 
-        // 2. Slot
-        Response slotsRes = given()
-                .spec(RestAssuredConfig.baseRequest())
-                .queryParam("date", LocalDate.now().plusDays(4).toString())
-                .when()
-                .get(TestConfig.BOOKINGS_PREFIX + "/slots");
-        List<Integer> slotIds = slotsRes.jsonPath().getList("$..[?(@.status=='AVAILABLE')].slotId");
-        Long slotId = slotIds.get(0).longValue();
+        // 2. Slot — search far-future dates (days 20-100) to avoid collisions with BookingIntegrationTest (days 1-8)
+        int startOffset = DATE_OFFSET_COUNTER.getAndAdd(21);
+        Long slotId = findAvailableSlotInFuture(startOffset);
+        assertNotNull(slotId, "No available slots found in days " + startOffset + " to " + (startOffset + 20)
+                + " for billing test setup");
 
         // 3. Booking
         Response bookRes = given()
@@ -112,19 +133,31 @@ public class BillingIntegrationTest extends BaseIntegrationTest {
         Response vehRes = given().spec(RestAssuredConfig.authenticatedRequest(customerToken)).body(TestData.createVehicleRequest(regNumber)).when().post(TestConfig.VEHICLES_PREFIX);
         Long vehicleId = vehRes.jsonPath().getLong("vehicleId");
 
-        Response slotsRes = given().spec(RestAssuredConfig.baseRequest()).queryParam("date", LocalDate.now().plusDays(5).toString()).when().get(TestConfig.BOOKINGS_PREFIX + "/slots");
-        List<Integer> slotIds = slotsRes.jsonPath().getList("$..[?(@.status=='AVAILABLE')].slotId");
-        Long slotId = slotIds.get(0).longValue();
+        // Find available slot in far-future range (days 10-30) avoiding BookingIntegrationTest days 1-8
+        Long slotId = findAvailableSlotInFuture(10);
+        assertNotNull(slotId, "No available slot found in days 10-30 for incomplete-service test");
 
         Response bookRes = given().spec(RestAssuredConfig.authenticatedRequest(customerToken)).body(TestData.createBookingRequest(vehicleId, slotId, "General Maintenance", null)).when().post(TestConfig.BOOKINGS_PREFIX);
         Long bookingId = bookRes.jsonPath().getLong("bookingId");
 
-        Map<String, Object> cr = new HashMap<>();
-        cr.put("bookingId", bookingId);
-        cr.put("vehicleId", vehicleId);
-        cr.put("serviceType", "General Maintenance");
-        Response crRes = given().spec(RestAssuredConfig.baseRequest()).body(cr).when().post(TestConfig.RECORDS_PREFIX);
-        Long recordId = crRes.jsonPath().getLong("recordId");
+        Response recListRes = given().spec(RestAssuredConfig.authenticatedRequest(customerToken)).when().get(TestConfig.RECORDS_PREFIX + "/customer");
+        List<Map<String, Object>> records = recListRes.jsonPath().getList("$");
+        Long recordId = null;
+        for (Map<String, Object> r : records) {
+            if (r.get("bookingId") != null && Long.valueOf(String.valueOf(r.get("bookingId"))).equals(bookingId)) {
+                recordId = Long.valueOf(String.valueOf(r.get("recordId")));
+                break;
+            }
+        }
+        if (recordId == null) {
+            Map<String, Object> cr = new HashMap<>();
+            cr.put("bookingId", bookingId);
+            cr.put("vehicleId", vehicleId);
+            cr.put("serviceType", "General Maintenance");
+            cr.put("customerEmail", customerEmail);
+            Response crRes = given().spec(RestAssuredConfig.authenticatedRequest(adminToken)).body(cr).when().post(TestConfig.RECORDS_PREFIX);
+            recordId = crRes.jsonPath().getLong("recordId");
+        }
 
         // Attempt admin reconciliation on PENDING record
         given()
@@ -297,17 +330,9 @@ public class BillingIntegrationTest extends BaseIntegrationTest {
                 .when()
                 .get(TestConfig.BILLING_PREFIX + "/my-invoices");
 
-        // Find invoiceId via Java loop (no Groovy GPath)
-        List<Map<String, Object>> invoiceListA = invoicesA.jsonPath().getList("$");
-        Long invoiceIdA = null;
-        for (Map<String, Object> inv : invoiceListA) {
-            if (inv.get("serviceRecordId") != null &&
-                Long.valueOf(String.valueOf(inv.get("serviceRecordId"))).equals(recordIdA)) {
-                invoiceIdA = Long.valueOf(String.valueOf(inv.get("invoiceId")));
-                break;
-            }
-        }
-        assertNotNull(invoiceIdA, "Invoice for record " + recordIdA + " must exist");
+        Object rawInvoiceIdA = invoicesA.jsonPath().get("find { it.serviceRecordId == " + recordIdA + " }.invoiceId");
+        assertNotNull(rawInvoiceIdA, "Invoice ID for Customer A must not be null");
+        Long invoiceIdA = Long.valueOf(String.valueOf(rawInvoiceIdA));
 
         // Customer B tries to view Customer A's invoice
         String emailB = TestData.uniqueCustomerEmail();
@@ -338,7 +363,9 @@ public class BillingIntegrationTest extends BaseIntegrationTest {
                 .when()
                 .get(TestConfig.BILLING_PREFIX + "/my-invoices");
 
-        Long invoiceId = Long.valueOf(String.valueOf(invoicesRes.jsonPath().get("find { it.serviceRecordId == " + recordId + " }.invoiceId")));
+        Object rawInvoiceId = invoicesRes.jsonPath().get("find { it.serviceRecordId == " + recordId + " }.invoiceId");
+        assertNotNull(rawInvoiceId, "Invoice ID must not be null");
+        Long invoiceId = Long.valueOf(String.valueOf(rawInvoiceId));
 
         Response pdfResponse = given()
                 .spec(RestAssuredConfig.authenticatedRequest(customerToken))
@@ -370,7 +397,7 @@ public class BillingIntegrationTest extends BaseIntegrationTest {
                 .then()
                 .statusCode(200)
                 .body("totalInvoices", notNullValue())
-                .body("totalRevenue", notNullValue())
+                .body("totalInvoiceValue", notNullValue())
                 .body("averageInvoiceValue", notNullValue());
     }
 }

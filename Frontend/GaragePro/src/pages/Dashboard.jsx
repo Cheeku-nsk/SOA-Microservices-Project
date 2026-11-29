@@ -24,6 +24,7 @@ import CustomerServiceHistory from '../components/dashboard/CustomerServiceHisto
 import CustomerBillings from '../components/dashboard/CustomerBillings';
 import AdminDashboard from '../components/dashboard/AdminDashboard';
 import TechnicianDashboard from '../components/dashboard/TechnicianDashboard';
+import SmartMaintenance from '../components/dashboard/SmartMaintenance';
 import { api } from '../utils/api';
 
 const Dashboard = () => {
@@ -75,6 +76,7 @@ const Dashboard = () => {
             />
             <SidebarLink to="my-bookings" icon={<FaCalendarAlt />} label="My Bookings" />
             <SidebarLink to="my-vehicles" icon={<FaCar />} label="My Vehicles" />
+            <SidebarLink to="maintenance" icon={<FaTools />} label="Smart Maintenance" />
             <SidebarLink to="history" icon={<FaHistory />} label="Service History" />
             <SidebarLink to="my-billings" icon={<FaFileInvoiceDollar />} label="My Billings" />
           </>
@@ -142,6 +144,7 @@ const Dashboard = () => {
               {/* Customer Routes */}
               <Route path="my-bookings" element={<CustomerBookings />} />
               <Route path="my-vehicles" element={<VehicleManagement />} />
+              <Route path="maintenance" element={<SmartMaintenance />} />
               <Route path="history" element={<CustomerServiceHistory />} />
               <Route path="my-billings" element={<CustomerBillings />} />
               <Route path="billing" element={<CustomerBillings />} />

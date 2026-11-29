@@ -17,11 +17,7 @@ import java.util.Optional;
 import static org.junit.jupiter.api.Assertions.*;
 
 @SpringBootTest(properties = {
-    "spring.jpa.properties.hibernate.dialect=org.hibernate.dialect.PostgreSQLDialect",
-    "eureka.client.enabled=false",
-    "spring.datasource.url=jdbc:postgresql://localhost:5432/precisionauto_billing",
-    "spring.datasource.username=postgres",
-    "spring.datasource.password=Koushik@338629"
+    "eureka.client.enabled=false"
 })
 public class ReconciliationDatabaseIntegrationTest {
 

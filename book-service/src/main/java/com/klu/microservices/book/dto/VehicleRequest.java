@@ -26,6 +26,9 @@ public class VehicleRequest {
     private String vehicleType;
     private String fuelType;
 
+    @Min(value = 0, message = "Current mileage cannot be negative")
+    private Integer currentMileage;
+
     public VehicleRequest() {
     }
 
@@ -75,5 +78,13 @@ public class VehicleRequest {
 
     public void setFuelType(String fuelType) {
         this.fuelType = fuelType;
+    }
+
+    public Integer getCurrentMileage() {
+        return currentMileage;
+    }
+
+    public void setCurrentMileage(Integer currentMileage) {
+        this.currentMileage = currentMileage;
     }
 }

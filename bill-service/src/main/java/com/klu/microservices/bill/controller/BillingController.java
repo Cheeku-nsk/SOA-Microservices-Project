@@ -5,6 +5,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.klu.microservices.bill.dto.BillingSummaryResponse;
 import com.klu.microservices.bill.dto.GenerateInvoiceRequest;
 import com.klu.microservices.bill.dto.InvoiceResponse;
+import com.klu.microservices.bill.dto.UpdateInvoiceRequest;
 import com.klu.microservices.bill.service.BillingService;
 import com.klu.microservices.bill.service.InvoicePdfService;
 import jakarta.validation.Valid;
@@ -15,7 +16,6 @@ import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
-import java.nio.charset.StandardCharsets;
 import java.util.Base64;
 import java.util.List;
 import java.util.Map;
@@ -37,9 +37,22 @@ public class BillingController {
         return "Welcome to Billing Service – Certified Auto Maintenance Invoicing.";
     }
 
-    /**
-     * Helper to resolve user email from forwarded header or Authorization Bearer token.
-     */
+    @GetMapping("/pricing")
+    public ResponseEntity<Map<String, Object>> getServicePricingRates() {
+        Map<String, Object> rates = new java.util.LinkedHashMap<>();
+        rates.put("taxPercentage", 10.00);
+        rates.put("services", Map.of(
+                "General Maintenance", Map.of("labor", 80.00, "parts", 70.00),
+                "Oil & Fluid Service", Map.of("labor", 60.00, "parts", 90.00),
+                "Brake Services", Map.of("labor", 120.00, "parts", 130.00),
+                "Tyre Services", Map.of("labor", 50.00, "parts", 200.00),
+                "Engine Repair", Map.of("labor", 300.00, "parts", 250.00),
+                "Electrical Systems", Map.of("labor", 150.00, "parts", 100.00),
+                "Body & Paint", Map.of("labor", 200.00, "parts", 300.00)
+        ));
+        return ResponseEntity.ok(rates);
+    }
+
     private String resolveUserEmail(String userEmail, String authHeader) {
         if (userEmail != null && !userEmail.isBlank()) {
             return userEmail.trim();
@@ -64,9 +77,6 @@ public class BillingController {
         return null;
     }
 
-    /**
-     * Helper to resolve user role from forwarded header or Authorization Bearer token.
-     */
     private String resolveUserRole(String userRole, String authHeader) {
         if (userRole != null && !userRole.isBlank()) {
             return userRole.trim().toUpperCase();
@@ -88,10 +98,6 @@ public class BillingController {
         return null;
     }
 
-    /**
-     * Internal endpoint: Triggered by Record Service upon verified service completion.
-     * Customers and technicians are strictly forbidden from calling this directly.
-     */
     @PostMapping("/internal/invoices/generate")
     public ResponseEntity<?> generateInvoice(
             @Valid @RequestBody GenerateInvoiceRequest request,
@@ -99,7 +105,6 @@ public class BillingController {
             @RequestHeader(value = "Authorization", required = false) String authHeader) {
 
         String effectiveRole = resolveUserRole(userRole, authHeader);
-        // Block untrusted direct invocations by customer or technician
         if ("CUSTOMER".equalsIgnoreCase(effectiveRole) || "TECHNICIAN".equalsIgnoreCase(effectiveRole)) {
             return ResponseEntity.status(HttpStatus.FORBIDDEN)
                     .body(Map.of("error", "Forbidden", "message", "Direct invoice generation is restricted to internal service automation"));
@@ -117,9 +122,42 @@ public class BillingController {
         }
     }
 
-    /**
-     * Customer endpoint: Returns invoices belonging only to the authenticated customer.
-     */
+    @PostMapping("/invoices")
+    public ResponseEntity<?> createInvoiceAsAdmin(
+            @Valid @RequestBody GenerateInvoiceRequest request,
+            @RequestHeader(value = "X-User-Role", required = false) String userRole,
+            @RequestHeader(value = "Authorization", required = false) String authHeader) {
+        String effectiveRole = resolveUserRole(userRole, authHeader);
+        if (!"ADMIN".equalsIgnoreCase(effectiveRole)) {
+            return ResponseEntity.status(HttpStatus.FORBIDDEN)
+                    .body(Map.of("error", "Forbidden", "message", "Only administrators can create manual invoices"));
+        }
+        try {
+            InvoiceResponse response = billingService.generateInvoice(request);
+            return ResponseEntity.status(HttpStatus.CREATED).body(response);
+        } catch (IllegalArgumentException e) {
+            return ResponseEntity.status(HttpStatus.BAD_REQUEST)
+                    .body(Map.of("error", "Validation Error", "message", e.getMessage()));
+        }
+    }
+
+    @GetMapping("/invoices")
+    public ResponseEntity<?> getAuthorizedInvoices(
+            @RequestHeader(value = "X-User-Email", required = false) String userEmail,
+            @RequestHeader(value = "X-User-Role", required = false) String userRole,
+            @RequestHeader(value = "Authorization", required = false) String authHeader) {
+        String effectiveEmail = resolveUserEmail(userEmail, authHeader);
+        String effectiveRole = resolveUserRole(userRole, authHeader);
+        if ("ADMIN".equalsIgnoreCase(effectiveRole)) {
+            return ResponseEntity.ok(billingService.getAllInvoices(effectiveRole));
+        }
+        if (effectiveEmail == null || effectiveEmail.isBlank()) {
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
+                    .body(Map.of("error", "Unauthorized", "message", "Missing authenticated credentials"));
+        }
+        return ResponseEntity.ok(billingService.getMyInvoices(effectiveEmail));
+    }
+
     @GetMapping("/my-invoices")
     public ResponseEntity<?> getMyInvoices(
             @RequestHeader(value = "X-User-Email", required = false) String userEmail,
@@ -138,10 +176,6 @@ public class BillingController {
         }
     }
 
-    /**
-     * Customer & Admin endpoint: Retrieves a specific invoice.
-     * Enforces ownership for customers; allows full access for admins.
-     */
     @GetMapping("/invoices/{invoiceId}")
     public ResponseEntity<?> getInvoiceById(
             @PathVariable Long invoiceId,
@@ -165,9 +199,48 @@ public class BillingController {
         }
     }
 
-    /**
-     * PDF generation endpoint: Generates a downloadable / printable PDF for an invoice.
-     */
+    @RequestMapping(value = "/invoices/{invoiceId}", method = {RequestMethod.PUT, RequestMethod.PATCH})
+    public ResponseEntity<?> updateInvoice(
+            @PathVariable Long invoiceId,
+            @RequestBody UpdateInvoiceRequest request,
+            @RequestHeader(value = "X-User-Role", required = false) String userRole,
+            @RequestHeader(value = "Authorization", required = false) String authHeader) {
+        String effectiveRole = resolveUserRole(userRole, authHeader);
+        try {
+            InvoiceResponse updated = billingService.updateInvoice(invoiceId, request, effectiveRole);
+            return ResponseEntity.ok(updated);
+        } catch (SecurityException e) {
+            return ResponseEntity.status(HttpStatus.FORBIDDEN)
+                    .body(Map.of("error", "Forbidden", "message", e.getMessage()));
+        } catch (IllegalArgumentException e) {
+            HttpStatus status = e.getMessage() != null && e.getMessage().contains("not found")
+                    ? HttpStatus.NOT_FOUND : HttpStatus.BAD_REQUEST;
+            return ResponseEntity.status(status)
+                    .body(Map.of("error", status == HttpStatus.NOT_FOUND ? "Not Found" : "Validation Error", "message", e.getMessage()));
+        }
+    }
+
+    @DeleteMapping("/invoices/{invoiceId}")
+    public ResponseEntity<?> deleteInvoice(
+            @PathVariable Long invoiceId,
+            @RequestHeader(value = "X-User-Role", required = false) String userRole,
+            @RequestHeader(value = "Authorization", required = false) String authHeader) {
+        String effectiveRole = resolveUserRole(userRole, authHeader);
+        try {
+            billingService.deleteInvoice(invoiceId, effectiveRole);
+            return ResponseEntity.ok(Map.of("message", "Invoice deleted successfully", "invoiceId", invoiceId));
+        } catch (SecurityException e) {
+            return ResponseEntity.status(HttpStatus.FORBIDDEN)
+                    .body(Map.of("error", "Forbidden", "message", e.getMessage()));
+        } catch (IllegalStateException e) {
+            return ResponseEntity.status(HttpStatus.CONFLICT)
+                    .body(Map.of("error", "Invoice Conflict", "message", e.getMessage()));
+        } catch (IllegalArgumentException e) {
+            return ResponseEntity.status(HttpStatus.NOT_FOUND)
+                    .body(Map.of("error", "Not Found", "message", e.getMessage()));
+        }
+    }
+
     @GetMapping("/invoices/{invoiceId}/pdf")
     public ResponseEntity<?> downloadInvoicePdf(
             @PathVariable Long invoiceId,
@@ -182,7 +255,7 @@ public class BillingController {
 
             HttpHeaders headers = new HttpHeaders();
             headers.setContentType(MediaType.APPLICATION_PDF);
-            headers.setContentDispositionFormData("inline", "Invoice-" + invoice.getInvoiceNumber() + ".pdf");
+            headers.setContentDisposition(org.springframework.http.ContentDisposition.inline().filename("Invoice-" + invoice.getInvoiceNumber() + ".pdf").build());
             headers.setContentLength(pdfBytes.length);
 
             return new ResponseEntity<>(pdfBytes, headers, HttpStatus.OK);
@@ -198,9 +271,6 @@ public class BillingController {
         }
     }
 
-    /**
-     * Admin endpoint: Lists all invoices in the system.
-     */
     @GetMapping("/admin/invoices")
     public ResponseEntity<?> getAllInvoices(
             @RequestHeader(value = "X-User-Role", required = false) String userRole,
@@ -219,9 +289,6 @@ public class BillingController {
         }
     }
 
-    /**
-     * Admin endpoint: Returns summary metrics aggregated from real database records.
-     */
     @GetMapping("/admin/summary")
     public ResponseEntity<?> getAdminSummary(
             @RequestHeader(value = "X-User-Role", required = false) String userRole,
@@ -240,9 +307,6 @@ public class BillingController {
         }
     }
 
-    /**
-     * Admin endpoint: Retrieves detailed invoice view for administrative oversight.
-     */
     @GetMapping("/admin/invoices/{invoiceId}")
     public ResponseEntity<?> getAdminInvoiceById(
             @PathVariable Long invoiceId,

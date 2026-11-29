@@ -122,7 +122,56 @@ class BillingControllerTest {
                         .header("X-User-Role", "CUSTOMER"))
                 .andExpect(status().isOk())
                 .andExpect(content().contentType(MediaType.APPLICATION_PDF))
-                .andExpect(header().string("Content-Disposition", "form-data; name=\"inline\"; filename=\"Invoice-INV-20261030-0001.pdf\""));
+                .andExpect(header().string("Content-Disposition", "inline; filename=\"Invoice-INV-20261030-0001.pdf\""));
+    }
+
+    @Test
+    @DisplayName("Billing CRUD endpoints enforce authorization and return expected statuses")
+    void testBillingCrudAndAdminEndpoints() throws Exception {
+        mockMvc.perform(get("/billing")).andExpect(status().isOk());
+
+        mockMvc.perform(get("/billing/invoices")
+                        .header("X-User-Email", "john@example.com")
+                        .header("X-User-Role", "CUSTOMER"))
+                .andExpect(status().isOk());
+
+        mockMvc.perform(get("/billing/invoices/1")
+                        .header("X-User-Email", "john@example.com")
+                        .header("X-User-Role", "CUSTOMER"))
+                .andExpect(status().isOk());
+
+        mockMvc.perform(get("/billing/admin/invoices")
+                        .header("X-User-Role", "ADMIN"))
+                .andExpect(status().isOk());
+
+        mockMvc.perform(get("/billing/admin/invoices/1")
+                        .header("X-User-Role", "ADMIN"))
+                .andExpect(status().isOk());
+
+        GenerateInvoiceRequest req = new GenerateInvoiceRequest();
+        req.setServiceRecordId(10L);
+        req.setBookingId(20L);
+        mockMvc.perform(post("/billing/invoices")
+                        .header("X-User-Role", "ADMIN")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(req)))
+                .andExpect(status().isCreated());
+
+        mockMvc.perform(post("/billing/invoices")
+                        .header("X-User-Role", "CUSTOMER")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(req)))
+                .andExpect(status().isForbidden());
+
+        mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put("/billing/invoices/1")
+                        .header("X-User-Role", "ADMIN")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"paymentStatus\":\"PAID\"}"))
+                .andExpect(status().isOk());
+
+        mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete("/billing/invoices/1")
+                        .header("X-User-Role", "ADMIN"))
+                .andExpect(status().isOk());
     }
 
     // Lightweight test doubles without mocking library dependencies
@@ -160,6 +209,22 @@ class BillingControllerTest {
         @Override
         public BillingSummaryResponse getAdminSummary(String userRole) {
             return new BillingSummaryResponse(5L, new BigDecimal("750.00"), new BigDecimal("150.00"), List.of());
+        }
+
+        @Override
+        public List<InvoiceResponse> getAllInvoices(String userRole) {
+            return getMyInvoices("john@example.com");
+        }
+
+        @Override
+        public InvoiceResponse updateInvoice(Long invoiceId, com.klu.microservices.bill.dto.UpdateInvoiceRequest req, String userRole) {
+            InvoiceResponse res = getInvoiceById(invoiceId, null, userRole);
+            res.setPaymentStatus("PAID");
+            return res;
+        }
+
+        @Override
+        public void deleteInvoice(Long invoiceId, String userRole) {
         }
     }
 

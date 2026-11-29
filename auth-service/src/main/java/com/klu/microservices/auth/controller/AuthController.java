@@ -1,19 +1,16 @@
 package com.klu.microservices.auth.controller;
 
-import com.klu.microservices.auth.dto.AuthResponse;
-import com.klu.microservices.auth.dto.LoginRequest;
-import com.klu.microservices.auth.dto.RegisterRequest;
-import com.klu.microservices.auth.dto.UserResponse;
+import com.klu.microservices.auth.dto.*;
+import com.klu.microservices.auth.exception.ForbiddenException;
+import com.klu.microservices.auth.exception.UnauthorizedException;
 import com.klu.microservices.auth.service.AuthService;
 import jakarta.validation.Valid;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.web.bind.annotation.*;
 
-import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 
@@ -25,102 +22,119 @@ public class AuthController {
     private AuthService authService;
 
     @PostMapping("/register")
-    public ResponseEntity<?> register(@Valid @RequestBody RegisterRequest request) {
-        try {
-            AuthResponse response = authService.register(request);
-            return ResponseEntity.ok(response);
-        } catch (Exception e) {
-            return ResponseEntity.status(HttpStatus.BAD_REQUEST)
-                    .body(Map.of("error", "Registration Failed", "message", e.getMessage()));
-        }
+    public ResponseEntity<AuthResponse> register(@Valid @RequestBody RegisterRequest request) {
+        return ResponseEntity.ok(authService.register(request));
     }
 
     @PostMapping("/login")
-    public ResponseEntity<?> login(@Valid @RequestBody LoginRequest request) {
-        try {
-            AuthResponse response = authService.login(request);
-            return ResponseEntity.ok(response);
-        } catch (Exception e) {
-            return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
-                    .body(Map.of("error", "Authentication Failed", "message", e.getMessage()));
-        }
+    public ResponseEntity<AuthResponse> login(@Valid @RequestBody LoginRequest request) {
+        return ResponseEntity.ok(authService.login(request));
+    }
+
+    @GetMapping("/profile")
+    public ResponseEntity<UserResponse> getProfile(
+            @RequestHeader(value = "X-User-Email", required = false) String headerEmail) {
+        String email = resolveAuthenticatedEmail(headerEmail);
+        return ResponseEntity.ok(authService.getProfile(email));
+    }
+
+    @PutMapping("/profile")
+    public ResponseEntity<UserResponse> updateProfile(
+            @Valid @RequestBody UpdateProfileRequest request,
+            @RequestHeader(value = "X-User-Email", required = false) String headerEmail) {
+        String email = resolveAuthenticatedEmail(headerEmail);
+        return ResponseEntity.ok(authService.updateProfile(email, request));
+    }
+
+    @GetMapping("/users")
+    public ResponseEntity<List<UserResponse>> getAllUsers(
+            @RequestHeader(value = "X-User-Role", required = false) String headerRole) {
+        requireAdmin(headerRole);
+        return ResponseEntity.ok(authService.getAllUsers());
+    }
+
+    @GetMapping("/users/{id}")
+    public ResponseEntity<UserResponse> getUserById(
+            @PathVariable Long id,
+            @RequestHeader(value = "X-User-Role", required = false) String headerRole) {
+        requireAdmin(headerRole);
+        return ResponseEntity.ok(authService.getUserById(id));
+    }
+
+    @PutMapping("/users/{id}")
+    public ResponseEntity<UserResponse> updateUser(
+            @PathVariable Long id,
+            @Valid @RequestBody AdminUpdateUserRequest request,
+            @RequestHeader(value = "X-User-Role", required = false) String headerRole) {
+        requireAdmin(headerRole);
+        return ResponseEntity.ok(authService.updateUserByAdmin(id, request));
+    }
+
+    @DeleteMapping("/users/{id}")
+    public ResponseEntity<Map<String, Object>> deleteUser(
+            @PathVariable Long id,
+            @RequestHeader(value = "X-User-Email", required = false) String headerEmail,
+            @RequestHeader(value = "X-User-Role", required = false) String headerRole) {
+        requireAdmin(headerRole);
+        authService.deleteUserByAdmin(id, resolveAuthenticatedEmail(headerEmail));
+        return ResponseEntity.ok(Map.of("message", "User deleted successfully", "userId", id));
     }
 
     @GetMapping("/technicians/pending")
-    public ResponseEntity<?> getPendingTechnicians(
+    public ResponseEntity<List<UserResponse>> getPendingTechnicians(
             @RequestHeader(value = "X-User-Role", required = false) String headerRole) {
-        if (!isAdmin(headerRole)) {
-            return ResponseEntity.status(HttpStatus.FORBIDDEN)
-                    .body(Map.of("error", "Forbidden", "message", "Access restricted to administrators"));
-        }
-        try {
-            List<UserResponse> pending = authService.getPendingTechnicians();
-            return ResponseEntity.ok(pending);
-        } catch (Exception e) {
-            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
-                    .body(Map.of("error", "Failed to retrieve pending technicians", "message", e.getMessage()));
-        }
+        requireAdmin(headerRole);
+        return ResponseEntity.ok(authService.getPendingTechnicians());
     }
 
     @GetMapping("/technicians")
-    public ResponseEntity<?> getAllTechnicians(
+    public ResponseEntity<List<UserResponse>> getAllTechnicians(
             @RequestHeader(value = "X-User-Role", required = false) String headerRole) {
-        if (!isAdmin(headerRole)) {
-            return ResponseEntity.status(HttpStatus.FORBIDDEN)
-                    .body(Map.of("error", "Forbidden", "message", "Access restricted to administrators"));
-        }
-        try {
-            List<UserResponse> technicians = authService.getAllTechnicians();
-            return ResponseEntity.ok(technicians);
-        } catch (Exception e) {
-            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
-                    .body(Map.of("error", "Failed to retrieve technicians", "message", e.getMessage()));
-        }
+        requireAdmin(headerRole);
+        return ResponseEntity.ok(authService.getAllTechnicians());
     }
 
     @PutMapping("/technicians/{id}/approve")
-    public ResponseEntity<?> approveTechnician(
+    public ResponseEntity<UserResponse> approveTechnician(
             @PathVariable Long id,
             @RequestHeader(value = "X-User-Role", required = false) String headerRole) {
-        if (!isAdmin(headerRole)) {
-            return ResponseEntity.status(HttpStatus.FORBIDDEN)
-                    .body(Map.of("error", "Forbidden", "message", "Access restricted to administrators"));
-        }
-        try {
-            UserResponse response = authService.approveTechnician(id);
-            return ResponseEntity.ok(response);
-        } catch (Exception e) {
-            return ResponseEntity.status(HttpStatus.BAD_REQUEST)
-                    .body(Map.of("error", "Approval Failed", "message", e.getMessage()));
-        }
+        requireAdmin(headerRole);
+        return ResponseEntity.ok(authService.approveTechnician(id));
     }
 
     @PutMapping("/technicians/{id}/reject")
-    public ResponseEntity<?> rejectTechnician(
+    public ResponseEntity<UserResponse> rejectTechnician(
             @PathVariable Long id,
             @RequestHeader(value = "X-User-Role", required = false) String headerRole) {
+        requireAdmin(headerRole);
+        return ResponseEntity.ok(authService.rejectTechnician(id));
+    }
+
+    private void requireAdmin(String headerRole) {
         if (!isAdmin(headerRole)) {
-            return ResponseEntity.status(HttpStatus.FORBIDDEN)
-                    .body(Map.of("error", "Forbidden", "message", "Access restricted to administrators"));
-        }
-        try {
-            UserResponse response = authService.rejectTechnician(id);
-            return ResponseEntity.ok(response);
-        } catch (Exception e) {
-            return ResponseEntity.status(HttpStatus.BAD_REQUEST)
-                    .body(Map.of("error", "Rejection Failed", "message", e.getMessage()));
+            throw new ForbiddenException("Access restricted to administrators");
         }
     }
 
     private boolean isAdmin(String headerRole) {
-        if ("ADMIN".equalsIgnoreCase(headerRole)) {
-            return true;
-        }
         Authentication auth = SecurityContextHolder.getContext().getAuthentication();
-        if (auth != null && auth.getAuthorities() != null) {
+        if (auth != null && auth.isAuthenticated() && auth.getAuthorities() != null
+                && !auth.getAuthorities().isEmpty()) {
             return auth.getAuthorities().stream()
                     .anyMatch(a -> a.getAuthority().equals("ROLE_ADMIN") || a.getAuthority().equals("ADMIN"));
         }
-        return false;
+        return "ADMIN".equalsIgnoreCase(headerRole);
+    }
+
+    private String resolveAuthenticatedEmail(String headerEmail) {
+        Authentication auth = SecurityContextHolder.getContext().getAuthentication();
+        if (auth != null && auth.isAuthenticated() && auth.getPrincipal() instanceof String principal
+                && !"anonymousUser".equals(principal)) {
+            return principal;
+        }
+        if (headerEmail == null || headerEmail.isBlank()) {
+            throw new UnauthorizedException("Unauthorized", "Missing authenticated user credentials");
+        }
+        return headerEmail.trim();
     }
 }

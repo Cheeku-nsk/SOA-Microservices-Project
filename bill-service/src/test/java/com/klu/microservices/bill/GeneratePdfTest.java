@@ -1,5 +1,6 @@
 package com.klu.microservices.bill;
 
+import com.klu.microservices.bill.dto.GenerateInvoiceRequest;
 import com.klu.microservices.bill.dto.InvoiceResponse;
 import com.klu.microservices.bill.service.BillingService;
 import com.klu.microservices.bill.service.InvoicePdfService;
@@ -10,16 +11,14 @@ import org.springframework.boot.test.context.SpringBootTest;
 import java.io.FileOutputStream;
 import java.nio.file.Files;
 import java.nio.file.Paths;
+import java.time.LocalDateTime;
+import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 @SpringBootTest(properties = {
-    "spring.jpa.properties.hibernate.dialect=org.hibernate.dialect.PostgreSQLDialect",
-    "eureka.client.enabled=false",
-    "spring.datasource.url=jdbc:postgresql://localhost:5432/precisionauto_billing",
-    "spring.datasource.username=postgres",
-    "spring.datasource.password=Koushik@338629"
+    "eureka.client.enabled=false"
 })
 public class GeneratePdfTest {
 
@@ -31,13 +30,35 @@ public class GeneratePdfTest {
 
     @Test
     void exportPdfForInspection() throws Exception {
-        InvoiceResponse invoice = billingService.getMyInvoices("kousik@gmail.com").get(0);
+        List<InvoiceResponse> myInvoices = billingService.getMyInvoices("kousik@gmail.com");
+        InvoiceResponse invoice;
+        if (myInvoices.isEmpty()) {
+            GenerateInvoiceRequest req = new GenerateInvoiceRequest();
+            req.setServiceRecordId(1L);
+            req.setBookingId(1L);
+            req.setCustomerId(1L);
+            req.setCustomerName("kousik");
+            req.setCustomerEmail("kousik@gmail.com");
+            req.setVehicleId(1L);
+            req.setVehicleRegistrationNumber("AP-16-H-2356");
+            req.setVehicleMake("Toyota");
+            req.setVehicleModel("Camry");
+            req.setServiceType("General Maintenance");
+            req.setTechnicianName("Rahul");
+            req.setServiceDescription("Scheduled General Maintenance for Toyota Camry");
+            req.setRemarks("Completed Successfully");
+            req.setServiceCompletedAt(LocalDateTime.now());
+            invoice = billingService.generateInvoice(req);
+        } else {
+            invoice = myInvoices.get(0);
+        }
+
         byte[] pdfBytes = pdfService.generatePdf(invoice);
         assertNotNull(pdfBytes);
         assertTrue(pdfBytes.length > 500);
 
-        Files.createDirectories(Paths.get("C:/Users/DELL/.gemini/antigravity/brain/ce2044a5-e30a-4105-aebe-f7726e15ae68/scratch"));
-        try (FileOutputStream fos = new FileOutputStream("C:/Users/DELL/.gemini/antigravity/brain/ce2044a5-e30a-4105-aebe-f7726e15ae68/scratch/server_generated_invoice.pdf")) {
+        Files.createDirectories(Paths.get("target/scratch"));
+        try (FileOutputStream fos = new FileOutputStream("target/scratch/server_generated_invoice.pdf")) {
             fos.write(pdfBytes);
         }
         System.out.println("Exported single-page PDF bytes: " + pdfBytes.length);
@@ -75,7 +96,7 @@ public class GeneratePdfTest {
         assertNotNull(longPdfBytes);
         assertTrue(longPdfBytes.length > 500);
 
-        try (FileOutputStream fos = new FileOutputStream("C:/Users/DELL/.gemini/antigravity/brain/ce2044a5-e30a-4105-aebe-f7726e15ae68/scratch/server_generated_long_invoice.pdf")) {
+        try (FileOutputStream fos = new FileOutputStream("target/scratch/server_generated_long_invoice.pdf")) {
             fos.write(longPdfBytes);
         }
         System.out.println("Exported multi-page PDF bytes: " + longPdfBytes.length);

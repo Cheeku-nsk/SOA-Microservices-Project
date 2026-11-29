@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { FaHistory, FaCheckCircle, FaSpinner, FaTools, FaCalendarAlt, FaUserCheck, FaFileAlt, FaFileInvoiceDollar } from 'react-icons/fa';
+import { FaHistory, FaCheckCircle, FaSpinner, FaCalendarAlt, FaUserCheck, FaFileAlt, FaFileInvoiceDollar } from 'react-icons/fa';
 import { api } from '../../utils/api';
 import { useNavigate } from 'react-router-dom';
 

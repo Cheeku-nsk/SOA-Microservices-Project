@@ -33,15 +33,21 @@ public class ServiceRecordIntegrationTest extends BaseIntegrationTest {
                 .post(TestConfig.VEHICLES_PREFIX);
         Long vehicleId = vehRes.jsonPath().getLong("vehicleId");
 
-        // Pick available slot
-        Response slotsRes = given()
-                .spec(RestAssuredConfig.baseRequest())
-                .queryParam("date", LocalDate.now().plusDays(3).toString())
-                .when()
-                .get(TestConfig.BOOKINGS_PREFIX + "/slots");
-
-        List<Integer> slotIds = slotsRes.jsonPath().getList("$..[?(@.status=='AVAILABLE')].slotId");
-        Long slotId = slotIds.get(0).longValue();
+        // Pick available slot (search forward if date is full from prior test runs)
+        Long slotId = null;
+        for (int offset = 3; offset < 33; offset++) {
+            Response slotsRes = given()
+                    .spec(RestAssuredConfig.baseRequest())
+                    .queryParam("date", LocalDate.now().plusDays(offset).toString())
+                    .when()
+                    .get(TestConfig.BOOKINGS_PREFIX + "/slots");
+            List<Integer> slotIds = slotsRes.jsonPath().getList("findAll { it.status == 'AVAILABLE' }.slotId");
+            if (slotIds != null && !slotIds.isEmpty()) {
+                slotId = slotIds.get(0).longValue();
+                break;
+            }
+        }
+        if (slotId == null) throw new IllegalStateException("No available slots found in next 30 days");
 
         // Create booking
         Response bookRes = given()

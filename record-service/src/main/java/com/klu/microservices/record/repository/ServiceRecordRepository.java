@@ -15,5 +15,6 @@ public interface ServiceRecordRepository extends JpaRepository<ServiceRecord, Lo
     List<ServiceRecord> findByMechanicOrderByCreatedAtDesc(String mechanic);
     List<ServiceRecord> findByStatusOrderByCreatedAtDesc(ServiceRecordStatus status);
     List<ServiceRecord> findAllByOrderByCreatedAtDesc();
+    List<ServiceRecord> findByVehicleIdOrderByCreatedAtDesc(Long vehicleId);
     Optional<ServiceRecord> findByBookingId(Long bookingId);
 }

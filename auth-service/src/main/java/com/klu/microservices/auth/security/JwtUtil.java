@@ -16,10 +16,12 @@ import java.util.function.Function;
 @Component
 public class JwtUtil {
 
+    // Using a hardcoded secret here for simplicity in this project, ideally from properties
     @Value("${jwt.secret:404E635266556A586E3272357538782F413F4428472B4B6250645367566B5970}")
-    private String secretKey;
+    private String secretKey = "404E635266556A586E3272357538782F413F4428472B4B6250645367566B5970";
     
-    private static final long EXPIRATION_TIME = 86400000; // 24 hours
+    @Value("${jwt.expiration:86400000}")
+    private long expirationTime = 86400000L; // 24 hours
 
     public String generateToken(String email, Long userId, String role) {
         Map<String, Object> claims = new HashMap<>();
@@ -33,7 +35,7 @@ public class JwtUtil {
                 .claims(claims)
                 .subject(subject)
                 .issuedAt(new Date(System.currentTimeMillis()))
-                .expiration(new Date(System.currentTimeMillis() + EXPIRATION_TIME))
+                .expiration(new Date(System.currentTimeMillis() + expirationTime))
                 .signWith(getSignKey())
                 .compact();
     }

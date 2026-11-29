@@ -2,8 +2,10 @@ package com.klu.microservices.record.controller;
 
 import com.klu.microservices.record.dto.CreateRecordRequest;
 import com.klu.microservices.record.dto.RecordResponse;
+import com.klu.microservices.record.dto.UpdateRecordRequest;
 import com.klu.microservices.record.dto.UpdateRecordStatusRequest;
 import com.klu.microservices.record.service.ServiceRecordService;
+import jakarta.validation.Valid;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -20,7 +22,7 @@ public class RecordController {
     private ServiceRecordService recordService;
 
     @PostMapping
-    public ResponseEntity<?> createRecord(@RequestBody CreateRecordRequest request) {
+    public ResponseEntity<?> createRecord(@Valid @RequestBody CreateRecordRequest request) {
         try {
             RecordResponse response = recordService.createRecord(request);
             return ResponseEntity.status(HttpStatus.CREATED).body(response);
@@ -101,6 +103,45 @@ public class RecordController {
         }
     }
 
+    @RequestMapping(value = "/{id}", method = {RequestMethod.PUT, RequestMethod.PATCH})
+    public ResponseEntity<?> updateRecord(
+            @PathVariable Long id,
+            @RequestBody UpdateRecordRequest request,
+            @RequestHeader(value = "X-User-Role", required = false) String userRole) {
+        try {
+            RecordResponse updated = recordService.updateRecord(id, request, userRole);
+            return ResponseEntity.ok(updated);
+        } catch (SecurityException e) {
+            return ResponseEntity.status(HttpStatus.FORBIDDEN)
+                    .body(Map.of("error", "Forbidden", "message", e.getMessage()));
+        } catch (IllegalStateException e) {
+            return ResponseEntity.status(HttpStatus.CONFLICT)
+                    .body(Map.of("error", "Invalid State", "message", e.getMessage()));
+        } catch (IllegalArgumentException e) {
+            return ResponseEntity.status(HttpStatus.NOT_FOUND)
+                    .body(Map.of("error", "Not Found", "message", e.getMessage()));
+        }
+    }
+
+    @DeleteMapping("/{id}")
+    public ResponseEntity<?> deleteRecord(
+            @PathVariable Long id,
+            @RequestHeader(value = "X-User-Role", required = false) String userRole) {
+        try {
+            recordService.deleteRecord(id, userRole);
+            return ResponseEntity.ok(Map.of("message", "Service record deleted successfully", "recordId", id));
+        } catch (SecurityException e) {
+            return ResponseEntity.status(HttpStatus.FORBIDDEN)
+                    .body(Map.of("error", "Forbidden", "message", e.getMessage()));
+        } catch (IllegalStateException e) {
+            return ResponseEntity.status(HttpStatus.CONFLICT)
+                    .body(Map.of("error", "Record Conflict", "message", e.getMessage()));
+        } catch (IllegalArgumentException e) {
+            return ResponseEntity.status(HttpStatus.NOT_FOUND)
+                    .body(Map.of("error", "Not Found", "message", e.getMessage()));
+        }
+    }
+
     @PutMapping("/{id}/status")
     public ResponseEntity<?> updateStatus(
             @PathVariable Long id,
@@ -123,9 +164,6 @@ public class RecordController {
         }
     }
 
-    /**
-     * Reconciliation endpoint for retrying invoice generation on a completed record
-     */
     @PostMapping("/{id}/reconcile-invoice")
     public ResponseEntity<?> reconcileInvoice(
             @PathVariable Long id,

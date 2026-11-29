@@ -34,6 +34,9 @@ public class Vehicle {
     @Column(name = "fuel_type")
     private String fuelType;
 
+    @Column(name = "current_mileage")
+    private Integer currentMileage = 0;
+
     @Column(name = "created_at", updatable = false)
     private LocalDateTime createdAt;
 
@@ -107,6 +110,14 @@ public class Vehicle {
 
     public void setFuelType(String fuelType) {
         this.fuelType = fuelType;
+    }
+
+    public Integer getCurrentMileage() {
+        return currentMileage;
+    }
+
+    public void setCurrentMileage(Integer currentMileage) {
+        this.currentMileage = currentMileage;
     }
 
     public LocalDateTime getCreatedAt() {

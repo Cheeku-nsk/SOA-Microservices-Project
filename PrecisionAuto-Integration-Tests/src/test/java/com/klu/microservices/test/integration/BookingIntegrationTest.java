@@ -24,17 +24,18 @@ import static org.hamcrest.Matchers.*;
 public class BookingIntegrationTest extends BaseIntegrationTest {
 
     private Long findAvailableSlotId(LocalDate date) {
-        Response slotsRes = given()
-                .spec(RestAssuredConfig.baseRequest())
-                .queryParam("date", date.toString())
-                .when()
-                .get(TestConfig.BOOKINGS_PREFIX + "/slots");
-
-        List<Integer> slotIds = slotsRes.jsonPath().getList("$..[?(@.status=='AVAILABLE')].slotId");
-        if (slotIds == null || slotIds.isEmpty()) {
-            throw new IllegalStateException("No available slots found for date: " + date);
+        for (int i = 0; i < 30; i++) {
+            Response slotsRes = given()
+                    .spec(RestAssuredConfig.baseRequest())
+                    .queryParam("date", date.plusDays(i).toString())
+                    .when()
+                    .get(TestConfig.BOOKINGS_PREFIX + "/slots");
+            List<Integer> slotIds = slotsRes.jsonPath().getList("findAll { it.status == 'AVAILABLE' }.slotId");
+            if (slotIds != null && !slotIds.isEmpty()) {
+                return slotIds.get(0).longValue();
+            }
         }
-        return slotIds.get(0).longValue();
+        throw new IllegalStateException("No available slots found starting from date: " + date);
     }
 
     private Long registerVehicle(String token) {
@@ -270,8 +271,9 @@ public class BookingIntegrationTest extends BaseIntegrationTest {
         Map<String, String> statusBody = new HashMap<>();
         statusBody.put("status", "COMPLETED");
 
+        String adminToken = AuthHelper.getAdminToken();
         given()
-                .spec(RestAssuredConfig.baseRequest())
+                .spec(RestAssuredConfig.authenticatedRequest(adminToken))
                 .body(statusBody)
                 .when()
                 .put(TestConfig.BOOKINGS_PREFIX + "/" + bookingId + "/status")
