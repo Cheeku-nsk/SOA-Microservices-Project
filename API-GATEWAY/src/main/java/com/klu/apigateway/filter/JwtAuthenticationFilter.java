@@ -54,7 +54,13 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
 
         String path = request.getRequestURI();
 
-        // 2. Check if the route is protected
+        // 2. Allow public booking endpoints (slots and bays lookup)
+        if (path.startsWith("/bookings/slots") || path.startsWith("/bookings/bays")) {
+            filterChain.doFilter(request, response);
+            return;
+        }
+
+        // 3. Check if the route is protected
         boolean isProtected = PROTECTED_PREFIXES.stream().anyMatch(path::startsWith);
         if (!isProtected) {
             filterChain.doFilter(request, response);
